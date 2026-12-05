@@ -65,13 +65,16 @@ function heroScene(): HTMLElement {
   ctx.restore();
   // personnages (SVG)
   const people = [
-    { x: 46, y: 43, g: 'femme' as const, s: 'adulte' as const },
-    { x: 58, y: 50, g: 'homme' as const, s: 'adulte' as const },
-    { x: 37, y: 56, g: 'femme' as const, s: 'enfant' as const },
+    { tx: 2.3, ty: 4.2, g: 'femme' as const, s: 'adulte' as const, pose: 'wave' as const },
+    { tx: 4.2, ty: 2.9, g: 'homme' as const, s: 'adulte' as const, pose: 'talk' as const },
+    { tx: 3.6, ty: 5.4, g: 'femme' as const, s: 'enfant' as const, pose: 'armsUp' as const },
   ];
   for (const p of people) {
     const a = randomAppearance(p.g);
-    const img = h('img', { alt: '', src: `data:image/svg+xml;utf8,${encodeURIComponent(avatarSVG(a, { stage: p.s, pose: p.s === 'enfant' ? 'armsUp' : 'wave', mood: 90 }))}`, style: `position:absolute;left:${p.x}%;top:${p.y}%;width:${p.s === 'enfant' ? 9 : 11}%;transform:translate(-50%,-100%);filter:drop-shadow(0 4px 2px rgba(0,0,0,.25))` });
+    const q = iso(p.tx, p.ty);
+    const left = ((560 + q.x * 1.55) / 1120) * 100;
+    const top = ((170 + q.y * 1.55) / 700) * 100;
+    const img = h('img', { alt: '', src: `data:image/svg+xml;utf8,${encodeURIComponent(avatarSVG(a, { stage: p.s, pose: p.pose, mood: 90 }))}`, style: `position:absolute;left:${left}%;top:${top}%;width:${p.s === 'enfant' ? 7 : 8}%;transform:translate(-50%,-97%);filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))` });
     wrap.append(img);
   }
   return wrap;

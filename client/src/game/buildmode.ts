@@ -423,10 +423,10 @@ export class BuildTools implements InputHandler {
       const def = CATALOG_BY_ID[p.type];
       barEl.append(
         h('button', { class: 'icon-btn', 'aria-label': 'Annuler', onclick: () => { this.placing = null; this.refreshGhost(); this.catalogMin = false; this.renderCatalog(); } }, '✕'),
+        h('button', { class: 'btn sun', 'data-testid': 'confirm-place', onclick: () => this.confirmPlace() }, p.moveId ? '✓ Ici' : `✓ ${def.price} §`),
         h('button', { class: 'icon-btn', 'aria-label': 'Tourner', onclick: () => { p.rot = ((p.rot + 1) % 4) as PlacedObject['rot']; this.refreshGhost(); } }, '↻'),
       );
-      if (def.colors?.length) for (const c of def.colors) barEl.append(h('button', { class: `swatch ${p.color === c ? 'on' : ''}`, style: `background:${c};width:40px;height:40px;flex:0 0 auto`, 'aria-label': `Couleur ${c}`, onclick: () => { p.color = c; this.refreshGhost(); } }));
-      barEl.append(h('button', { class: 'btn sun', 'data-testid': 'confirm-place', onclick: () => this.confirmPlace() }, p.moveId ? '✓ Ici' : `✓ ${def.price} §`));
+      if (def.colors?.length) for (const c of def.colors) barEl.append(h('button', { class: `swatch ${p.color === c ? 'on' : ''}`, style: `background:${c};width:34px;height:34px;flex:0 0 auto`, 'aria-label': `Couleur ${c}`, onclick: () => { p.color = c; this.refreshGhost(); } }));
     } else if (sel) {
       const def = CATALOG_BY_ID[sel.type];
       barEl.append(
@@ -438,7 +438,7 @@ export class BuildTools implements InputHandler {
           this.game.world.structureDirty = true;
           this.refreshGhost();
         } }, '↻'),
-        ...(def.colors ?? []).map((c) => h('button', { class: `swatch ${sel.color === c ? 'on' : ''}`, style: `background:${c};width:40px;height:40px;flex:0 0 auto`, 'aria-label': `Couleur ${c}`, onclick: () => { recolorObject(this.st, sel.id, c); this.game.world.structureDirty = true; this.updatePlaceBar(); } })),
+        ...(def.colors ?? []).map((c) => h('button', { class: `swatch ${sel.color === c ? 'on' : ''}`, style: `background:${c};width:34px;height:34px;flex:0 0 auto`, 'aria-label': `Couleur ${c}`, onclick: () => { recolorObject(this.st, sel.id, c); this.game.world.structureDirty = true; this.updatePlaceBar(); } })),
         h('button', { class: 'btn coral small', onclick: () => {
           const r = sellObject(this.st, this.hid, sel.id);
           if (!r.ok) return toast(r.error ?? 'Impossible', 'alerte');
@@ -466,7 +466,7 @@ export class BuildTools implements InputHandler {
     if (this.result(r)) {
       const s = this.game.world.tileToScreen(p.x + 0.5, p.y + 0.5);
       if (r.cost) this.showCost(r.cost, s.x, s.y);
-      if (p.moveId || CATALOG_BY_ID[p.type].price > this.game.household.money) {
+      if (p.moveId || p.type === 'escalier' || CATALOG_BY_ID[p.type].cat === 'garage' || CATALOG_BY_ID[p.type].price > this.game.household.money) {
         this.placing = null;
         this.catalogMin = false;
       }

@@ -112,7 +112,7 @@ h1, h2, h3 { margin: 0 0 8px; line-height: 1.15; }
 /* ——— Création de sims */
 .cas { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 14px; }
 .cas > * { min-width: 0; }
-@media (max-width: 760px) { .cas { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .cas { grid-template-columns: 1fr; } .preview { height: 30vh; min-height: 190px; } .preview svg { height: 94%; width: auto; } }
 .preview { background: radial-gradient(circle at 50% 70%, #fff 0%, #dff3ef 60%, #bfe6df 100%); border-radius: 20px; display: flex; align-items: flex-end; justify-content: center; min-height: 260px; position: relative; overflow: hidden; }
 .preview svg { width: 70%; max-width: 230px; height: auto; margin-bottom: 8px; }
 .preview .floor { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); width: 60%; height: 24px; border-radius: 50%; background: rgba(0,0,0,.1); }
