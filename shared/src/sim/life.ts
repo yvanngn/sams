@@ -4,9 +4,14 @@ import type { GameState, Sim, ActionRun, Pt, PlacedObject, NeedKey, Household, P
 import { ACTIONS, type ActionDef } from '../data/actions';
 import { CATALOG_BY_ID, tierForEarned, TIERS } from '../data/catalog';
 import { CAREERS_BY_ID, CAREERS, PRODUCTS_BY_ID, APARTMENT_RENT, PET_NAMES } from '../data/world';
-import { buildOccupancy, findPath, useSpots, objTiles, exitPoint, key, type Occupancy, walkable, inLot } from './grid';
+import { occupancy, findPath, useSpots, objTiles, exitPoint, key, type Occupancy, walkable, inLot } from './grid';
 import { absMinute, clamp, log, emit, uid, getRel, relStatus, simMood, addMoodlet, bubble, weekday, pick, fullName } from './util';
 import { householdLevel } from './create';
+import { TRAIT_PREFS, TRAITS_BY_ID } from '../data/traits';
+import {
+  updateBaby, babyCare, bornBaby, refreshWishes, lifeEvent, newDayV34, hourV34, schoolDay, returnFromOuting, objActionOk,
+  gardenAction, perkDecay, weatherDecay, rewardFor,
+} from './life2';
 
 export type Target =
   | { kind: 'obj'; id: string }
@@ -55,6 +60,7 @@ function usersOf(state: GameState, objId: string, except?: string) {
 export function availableActions(state: GameState, simId: string, target: Target): ActionOption[] {
   const sim = simById(state, simId);
   if (!sim) return [];
+  if (sim.stage === 'bebe') return [];
   const h = householdOf(state, sim);
   const out: ActionOption[] = [];
   const add = (id: string, enabled = true, reason?: string) => {
@@ -69,6 +75,15 @@ export function availableActions(state: GameState, simId: string, target: Target
     for (const a of def.actions) {
       const ad = ACTIONS[a];
       if (!ad) continue;
+      const why = objActionOk(state, o, a);
+      if (why) {
+        if (o.type === 'potager') add(a, false, why);
+        continue;
+      }
+      if (a === 'devoirs' && !sim.school) {
+        add(a, false, 'Seuls les écoliers ont des devoirs');
+        continue;
+      }
       if (ad.cost && ad.usesPantry && h && !hasPantry(h, ad.usesPantry) && h.money < ad.cost) {
         add(a, false, 'Plus de provisions ni d’argent');
         continue;
@@ -94,7 +109,7 @@ export function availableActions(state: GameState, simId: string, target: Target
     return out;
   }
   if (target.kind === 'self') {
-    for (const a of ['danser', 'jongler', 'telephoner']) add(a);
+    for (const a of ['danser', 'jongler', 'telephoner', 'recompenses']) add(a);
     return out;
   }
   if (target.kind === 'pet') {
@@ -105,10 +120,16 @@ export function availableActions(state: GameState, simId: string, target: Target
     const other = simById(state, target.id);
     if (!other || other.id === sim.id) return [];
     if (other.away) return [];
+    if (other.stage === 'bebe') {
+      for (const id of ['nourrir-bebe', 'changer-bebe', 'bercer']) add(id, sim.stage !== 'enfant' || id === 'bercer', 'Trop jeune');
+      return out;
+    }
     const r = getRel(state, sim.id, other.id);
     const romanticOk = isAdultish(sim) && isAdultish(other);
     const ids = ['discuter', 'plaisanter', 'complimenter', 'jouer-avec', 'danser-avec', 'calin', 'consoler', 'flirter', 'embrasser', 'demander-couple', 'emmenager', 'insulter', 'se-battre'];
     if (other.visitor) ids.push('dire-au-revoir');
+    if (other.school && isAdultish(sim)) ids.unshift('aider-devoirs');
+    if (r.together && romanticOk && other.householdId === sim.householdId && !h?.expecting) ids.push('avoir-bebe');
     for (const id of ids) {
       const def = ACTIONS[id];
       const so = def.social!;
@@ -215,12 +236,12 @@ export function actionIcon(q: ActionRun): string {
 export function tick(state: GameState, minutes: number) {
   let left = Math.min(minutes, 240);
   // la carte d'occupation ne change pas pendant un tick : on la calcule une seule fois
-  let occ = buildOccupancy(state);
+  let occ = occupancy(state);
   let objs = state.objects.length;
   while (left > 0) {
     const m = Math.min(1, left);
     if (state.objects.length !== objs) {
-      occ = buildOccupancy(state);
+      occ = occupancy(state);
       objs = state.objects.length;
     }
     step(state, m, occ);
@@ -253,8 +274,19 @@ function step(state: GameState, m: number, occ: Occupancy) {
 
 function onMinute(state: GameState, minute: number, occ: Occupancy) {
   const wd = weekday(state.time.day);
+  if (minute % 60 === 0) hourV34(state, minute / 60, (id) => inviteNeighbor(state, id));
+  if (minute === 7 * 60) for (const s of state.sims) if (!s.visitor) refreshWishes(state, s);
+  if (minute === 10 * 60)
+    for (const h of state.households) {
+      if (h.expecting && h.expecting.due <= state.time.day) {
+        const parents = state.sims.filter((x) => h.expecting!.parents.includes(x.id));
+        bornBaby(state, h, parents);
+        sendMail(state, h.id, 'Maternité de Balouville', 'Félicitations !', 'Un beau bébé a rejoint votre famille. Pensez au berceau, au biberon et aux câlins.');
+        h.expecting = undefined;
+      }
+    }
   for (const sim of state.sims) {
-    if (sim.away || sim.visitor) continue;
+    if (sim.away || sim.visitor || sim.stage === 'bebe') continue;
     // travail
     if (sim.job) {
       const c = CAREERS_BY_ID[sim.job.careerId];
@@ -311,6 +343,7 @@ function leaveFor(state: GameState, sim: Sim, reason: 'travail' | 'ecole' | 'cou
 
 function returnHome(state: GameState, sim: Sim) {
   const reason = sim.away!.reason;
+  const place = sim.away!.place;
   const ex = exitPoint(state);
   sim.away = undefined;
   sim.pos = { x: ex.x + 0.5, y: ex.y + 0.5, l: 0 };
@@ -338,6 +371,7 @@ function returnHome(state: GameState, sim: Sim) {
     const next = c.levels[sim.job.level + 1];
     let delta = (mood - 45) / 3 + (skill >= lvl.skill + 1 ? 6 : 2);
     if (sim.kindness < -50) delta -= 3;
+    if (sim.traits?.includes('ambitieux')) delta += 3;
     sim.job.performance = clamp(sim.job.performance + delta, 0, 100);
     log(state, `${sim.firstName} rentre du travail : +${pay} §`, 'argent');
     if (car >= 2) addMoodlet(state, sim, 'bolide', 'Trajet en bolide !', 12, 240);
@@ -346,6 +380,12 @@ function returnHome(state: GameState, sim: Sim) {
       sim.job.performance = 45;
       addMoodlet(state, sim, 'promo', 'Promotion !', 20, 24 * 60);
       emit(state, { type: 'sound', id: 'fanfare' });
+      lifeEvent(state, sim, { kind: 'promo' });
+      const rw = rewardFor(c.id);
+      if (rw && sim.job.level === 2 && !h.unlocks.includes(rw.id)) {
+        h.unlocks.push(rw.id);
+        sendMail(state, h.id, c.name, `Récompense : ${rw.name}`, `Pour vous remercier, la direction vous offre : ${rw.name}. Vous le trouverez gratuitement en mode Achat.`);
+      }
       sendMail(state, h.id, c.name, `Promotion de ${sim.firstName} !`, `Félicitations ${fullName(sim)} ! Vous devenez ${next.title}. Votre nouveau salaire : ${next.salary} § par jour.`);
       log(state, `🎉 ${sim.firstName} est promu(e) ${next.title} !`, 'travail');
     } else if (next && sim.job.performance >= 85 && skill < next.skill) {
@@ -355,6 +395,7 @@ function returnHome(state: GameState, sim: Sim) {
     if (sim.job.performance <= 0) {
       sendMail(state, h.id, c.name, 'Licenciement', `${fullName(sim)}, votre manque de motivation nous oblige à mettre fin à votre contrat. Prenez soin de vous et retentez votre chance !`);
       log(state, `${sim.firstName} a été licencié(e)…`, 'alerte');
+      lifeEvent(state, sim, { kind: 'licencie' });
       addMoodlet(state, sim, 'vire', 'Licencié(e)', -20, 24 * 60);
       sim.job = undefined;
     }
@@ -365,9 +406,12 @@ function returnHome(state: GameState, sim: Sim) {
     n.social = Math.min(100, n.social + 25);
     clampNeeds(sim);
     log(state, `${sim.firstName} rentre de l'école.`, 'info', false);
+    schoolDay(state, sim, (hid, from, subject, body) => sendMail(state, hid, from, subject, body));
   } else if (reason === 'balade') {
     n.distraction = Math.min(100, n.distraction + 55);
     addMoodlet(state, sim, 'balade', car >= 2 ? 'Balade en bolide' : 'Balade en voiture', car >= 2 ? 18 : 8, 300);
+  } else if (reason === 'sortie') {
+    returnFromOuting(state, sim, place);
   } else if (reason === 'courses') {
     n.social = Math.min(100, n.social + 8);
     log(state, `${sim.firstName} rentre des courses.`, 'info', false);
@@ -440,6 +484,7 @@ function onNewDay(state: GameState) {
     const h = state.households.find((x) => x.id === state.activeHousehold) ?? state.households[0];
     if (h) sendMail(state, h.id, `${n.firstName} ${n.lastName}`, 'Petit mot du voisinage', `Bonjour ! Je suis ${n.firstName}, j'habite au ${n.address}. Passez me voir quand vous voulez, ou invitez-moi par téléphone !`);
   }
+  newDayV34(state, (hid, from, subject, body) => sendMail(state, hid, from, subject, body));
   log(state, `Nouveau jour : ${['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][weekday(day)]} (jour ${day + 1})`, 'info', false);
 }
 
@@ -461,7 +506,8 @@ function decorBonus(state: GameState, sim: Sim) {
 }
 
 export function moodOf(state: GameState, sim: Sim) {
-  return simMood(state, sim, decorBonus(state, sim));
+  const tm = (sim.traits ?? []).reduce((a, t) => a + (TRAITS_BY_ID[t]?.mood ?? 0), 0);
+  return simMood(state, sim, decorBonus(state, sim) + tm);
 }
 
 function updateSim(state: GameState, sim: Sim, m: number, occ: Occupancy) {
@@ -474,6 +520,9 @@ function updateSim(state: GameState, sim: Sim, m: number, occ: Occupancy) {
     if (asleep) d *= k === 'energie' ? 0 : 0.35;
     if (kid && k === 'distraction') d *= 1.3;
     if (sim.visitor) d *= 0.4;
+    for (const t of sim.traits ?? []) d *= TRAITS_BY_ID[t]?.decay?.[k] ?? 1;
+    d *= perkDecay(sim, k) * weatherDecay(state, k);
+    if (sim.stage === 'bebe' && (k === 'energie' || k === 'soif')) d *= k === 'soif' ? 0 : 0.8;
     sim.needs[k] -= d * m;
   }
   // humeur (échantillon pour la personnalité)
@@ -485,15 +534,25 @@ function updateSim(state: GameState, sim: Sim, m: number, occ: Occupancy) {
     sim.careSamples += 1;
   }
   // alertes critiques
-  if (sim.needs.faim <= 0) addMoodlet(state, sim, 'affame', 'Affamé(e)', -25, 60);
+  if (sim.needs.faim <= 0 && sim.stage !== 'bebe') {
+    if (!sim.moodlets.some((x) => x.id === 'affame' && x.until > now)) lifeEvent(state, sim, { kind: 'faim' });
+    addMoodlet(state, sim, 'affame', 'Affamé(e)', -25, 60);
+  }
   if (sim.needs.soif <= 0) addMoodlet(state, sim, 'assoiffe', 'Assoiffé(e)', -20, 60);
   if (sim.needs.hygiene <= 5) addMoodlet(state, sim, 'sale', 'Se sent sale', -12, 60);
-  if (sim.needs.energie <= 0 && !asleep) {
+  if (sim.needs.energie <= 0 && !asleep && sim.stage !== 'bebe') {
     sim.queue = [];
     sim.path = [];
     sim.react = { anim: 'sleep', until: now + 240 };
     addMoodlet(state, sim, 'effondre', 'S’est effondré(e) de fatigue', -15, 480);
     log(state, `${sim.firstName} s'effondre de fatigue !`, 'alerte');
+  }
+  if (sim.stage === 'bebe') {
+    updateBaby(state, sim, m);
+    if (sim.react && now >= sim.react.until) sim.react = undefined;
+    if (sim.bubble && now >= sim.bubble.until) sim.bubble = undefined;
+    clampNeeds(sim);
+    return;
   }
   // réaction (cible d'une interaction ou évanoui)
   if (sim.react) {
@@ -530,6 +589,10 @@ function targetGoals(state: GameState, sim: Sim, q: ActionRun, occ: Occupancy): 
       return { goals: tiles, allow };
     }
     const spots = useSpots(state, occ, o);
+    if (def && SIT_ANIMS.has(def.anim)) {
+      const seats = freeSeatsNear(state, sim, o);
+      if (seats.length) return { goals: seats.map((x) => ({ x: x.x, y: x.y, l: x.l })), allow: new Set(seats.map((x) => key(x.x, x.y, x.l))) };
+    }
     return { goals: spots };
   }
   if (q.simId) {
@@ -553,6 +616,18 @@ function targetGoals(state: GameState, sim: Sim, q: ActionRun, occ: Occupancy): 
   return { goals: [] }; // action sur soi
 }
 
+const SIT_ANIMS = new Set(['eat', 'type', 'write', 'read']);
+
+function freeSeatsNear(state: GameState, sim: Sim, o: PlacedObject) {
+  const tiles = objTiles(o);
+  return state.objects.filter((c) => {
+    if (c.l !== o.l || !isSeat(c.type) || c.id === o.id) return false;
+    if (state.sims.some((x) => x.id !== sim.id && !x.away && (x.queue[0]?.seatId === c.id || x.queue[0]?.objId === c.id) && x.queue[0]?.started)) return false;
+    const near = objTiles(c).some((ct) => tiles.some((t) => Math.abs(t.x - ct.x) + Math.abs(t.y - ct.y) === 1));
+    return near && objUsable(state, sim, c);
+  }).flatMap((c) => objTiles(c).slice(0, 1));
+}
+
 function moveAlong(sim: Sim, m: number): boolean {
   let budget = WALK_SPEED * m;
   while (budget > 0 && sim.path.length) {
@@ -568,7 +643,7 @@ function moveAlong(sim: Sim, m: number): boolean {
     const dx = tx - sim.pos.x;
     const dy = ty - sim.pos.y;
     const dist = Math.hypot(dx, dy);
-    if (dx - dy !== 0) sim.dir = dx - dy > 0 ? 1 : -1;
+    orient(sim, dx, dy);
     if (dist <= budget) {
       sim.pos.x = tx;
       sim.pos.y = ty;
@@ -585,6 +660,8 @@ function moveAlong(sim: Sim, m: number): boolean {
 
 function fail(state: GameState, sim: Sim, msg: string) {
   bubble(state, sim, '❓', 30);
+  const q = sim.queue[0];
+  if (q?.objId) (sim.avoid ??= {})[q.objId] = absMinute(state) + 180;
   if (!sim.queue[0]?.auto) log(state, `${sim.firstName} : ${msg}`, 'alerte');
   endAction(state, sim, false);
 }
@@ -628,10 +705,24 @@ function processAction(state: GameState, sim: Sim, q: ActionRun, m: number, occ:
 }
 
 function face(sim: Sim, x: number, y: number) {
-  const dx = x - sim.pos.x;
-  const dy = y - sim.pos.y;
-  if (Math.abs(dx - dy) > 0.01) sim.dir = dx - dy > 0 ? 1 : -1;
+  orient(sim, x - sim.pos.x, y - sim.pos.y);
 }
+
+/** orientation à l'écran (iso) : gauche/droite + face/dos, en 8 directions */
+export function orient(o: { dir: 1 | -1; back?: boolean }, dx: number, dy: number) {
+  const sx = dx - dy;
+  const sy = dx + dy;
+  if (Math.abs(sx) > 0.01) o.dir = sx > 0 ? 1 : -1;
+  if (Math.abs(sy) > 0.01) o.back = sy < 0;
+}
+
+/** sens du regard d'un siège ou d'un lit selon sa rotation */
+export function seatFacing(rot: number): { dx: number; dy: number } {
+  return [{ dx: 0, dy: 1 }, { dx: -1, dy: 0 }, { dx: 0, dy: -1 }, { dx: 1, dy: 0 }][rot % 4];
+}
+
+const SEATS = new Set(['chaise', 'chaise-pliante', 'fauteuil', 'canape', 'tabouret', 'chaise-bureau', 'banc', 'pouf', 'canape-angle', 'chaise-design', 'fauteuil-oeuf', 'transat']);
+export const isSeat = (type: string) => SEATS.has(type);
 
 function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | undefined, _m: number) {
   const h = householdOf(state, sim);
@@ -665,12 +756,21 @@ function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | 
     const tiles = objTiles(obj);
     const cx = tiles.reduce((a, t) => a + t.x, 0) / tiles.length + 0.5;
     const cy = tiles.reduce((a, t) => a + t.y, 0) / tiles.length + 0.5;
+    const seat = def.spot !== 'on' ? state.objects.find((c) => isSeat(c.type) && c.l === sim.pos.l && objTiles(c).some((t) => t.x === Math.floor(sim.pos.x) && t.y === Math.floor(sim.pos.y))) : undefined;
+    if (seat) {
+      q.seatId = seat.id;
+      sim.pos = { x: Math.floor(sim.pos.x) + 0.5, y: Math.floor(sim.pos.y) + 0.5, l: sim.pos.l };
+      face(sim, cx, cy);
+    }
     if (def.spot === 'on') {
       const used = usersOf(state, obj.id, sim.id);
       const t = tiles[Math.min(tiles.length - 1, used * Math.max(1, Math.floor(tiles.length / 2)))];
       sim.pos = { x: t.x + 0.5, y: t.y + 0.5, l: obj.l };
       if (tiles.length >= 4 && used === 0) sim.pos = { x: tiles[0].x + 0.5, y: cy, l: obj.l };
-    } else face(sim, cx, cy);
+      // assis ou couché dans le sens du meuble
+      const f = seatFacing(obj.rot);
+      orient(sim, f.dx, f.dy);
+    } else if (!seat) face(sim, cx, cy);
   }
   if (q.def === 'dormir' && sim.needs.energie > 88) {
     bubble(state, sim, '🙅', 20);
@@ -683,7 +783,10 @@ function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | 
     if (prod) {
       q.product = prod;
       const p = PRODUCTS_BY_ID[prod];
-      if (p?.tasteMatch && p.tasteMatch === sim.tastes.food) addMoodlet(state, sim, 'plat-prefere', `Mon plat préféré : ${p.name.toLowerCase()} !`, 10, 240);
+      if (p?.tasteMatch && p.tasteMatch === sim.tastes.food) {
+        addMoodlet(state, sim, 'plat-prefere', `Mon plat préféré : ${p.name.toLowerCase()} !`, 10, 240);
+        lifeEvent(state, sim, { kind: 'eatfav' });
+      }
       else if (p?.bonus) addMoodlet(state, sim, 'bon-repas', 'Bon repas', 4 * p.bonus, 180);
     } else if (def.cost) {
       if (h.money < def.cost) return fail(state, sim, 'plus de provisions et pas assez d’argent');
@@ -695,7 +798,7 @@ function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | 
   }
   // utilitaires : ouvrent une fenêtre de l'interface
   if (h) {
-    const open = (panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe', delivery?: boolean) => emit(state, { type: 'open', panel, simId: sim.id, householdId: h.id, delivery });
+    const open = (panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe' | 'outing' | 'bank' | 'rewards', delivery?: boolean) => emit(state, { type: 'open', panel, simId: sim.id, householdId: h.id, delivery });
     switch (q.def) {
       case 'courrier':
         open('mail');
@@ -716,6 +819,15 @@ function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | 
       case 'changer-tenue':
         open('wardrobe');
         break;
+      case 'sortir':
+        open('outing');
+        break;
+      case 'banque':
+        open('bank');
+        break;
+      case 'recompenses':
+        open('rewards');
+        return endAction(state, sim, true);
       case 'aller-courses':
         leaveFor(state, sim, 'courses', 60);
         open('store', false);
@@ -727,9 +839,22 @@ function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | 
         return;
     }
   }
+  if (obj) {
+    const why = objActionOk(state, obj, q.def);
+    if (why) return fail(state, sim, why);
+  }
   // interactions sociales
   if (def.spot === 'sim' && q.simId) {
     const other = simById(state, q.simId)!;
+    if (other.stage === 'bebe') {
+      face(sim, other.pos.x, other.pos.y);
+      babyCare(state, sim, other, q.def);
+      q.started = true;
+      bubble(state, sim, def.icon, 15);
+      emit(state, { type: 'sound', id: 'love', simId: sim.id });
+      return;
+    }
+    if (q.def === 'aider-devoirs' && other.school) other.school.grade = Math.min(100, other.school.grade + 4);
     face(sim, other.pos.x, other.pos.y);
     face(other, sim.pos.x, sim.pos.y);
     if (!socialOutcome(state, sim, other, def)) return endAction(state, sim, false);
@@ -784,6 +909,8 @@ function socialOutcome(state: GameState, sim: Sim, other: Sim, def: ActionDef): 
     other.kindness = clamp(other.kindness - 2, -100, 100);
     addMoodlet(state, other, 'agresse', def.id === 'se-battre' ? 'S’est fait frapper !' : 'Insulté(e)', def.id === 'se-battre' ? -20 : -10, 240);
     if (def.id === 'se-battre') {
+      lifeEvent(state, sim, { kind: 'bagarre' });
+      lifeEvent(state, other, { kind: 'bagarre' });
       const win = sim.skills.sport + Math.random() * 4 > other.skills.sport + Math.random() * 4;
       addMoodlet(state, win ? sim : other, 'victoire', 'A gagné la bagarre', 6, 180);
       addMoodlet(state, win ? other : sim, 'defaite', 'A perdu la bagarre', -12, 240);
@@ -801,6 +928,7 @@ function socialOutcome(state: GameState, sim: Sim, other: Sim, def: ActionDef): 
   if (!ok) {
     r.amitie = clamp(r.amitie - 4, -100, 100);
     addMoodlet(state, sim, 'rejet', 'Rejeté(e)', -10, 180);
+    lifeEvent(state, sim, { kind: 'rejet' });
     bubble(state, sim, '💔', 20);
     bubble(state, other, '😒', 20);
     log(state, `${other.firstName} n'a pas apprécié : « ${def.label} »`, 'social');
@@ -809,8 +937,10 @@ function socialOutcome(state: GameState, sim: Sim, other: Sim, def: ActionDef): 
     return false;
   }
   const before = relStatus(r);
-  r.amitie = clamp(r.amitie + so.amitie * (1 + charisme * 0.05), -100, 100);
-  r.amour = clamp(r.amour + (so.amour ?? 0), 0, 100);
+  const fm = (sim.traits ?? []).reduce((a, t) => a * (TRAITS_BY_ID[t]?.friend ?? 1), 1) * (sim.perks?.includes('charmant') ? 1.3 : 1);
+  const lm = (sim.traits ?? []).reduce((a, t) => a * (TRAITS_BY_ID[t]?.love ?? 1), 1);
+  r.amitie = clamp(r.amitie + so.amitie * (1 + charisme * 0.05) * fm, -100, 100);
+  r.amour = clamp(r.amour + (so.amour ?? 0) * lm, 0, 100);
   if (def.id === 'demander-couple') {
     r.together = true;
     log(state, `💞 ${sim.firstName} et ${other.firstName} sont en couple !`, 'social');
@@ -819,8 +949,18 @@ function socialOutcome(state: GameState, sim: Sim, other: Sim, def: ActionDef): 
     addMoodlet(state, other, 'couple', 'En couple !', 15, 1440);
   }
   if (def.id === 'emmenager' && other.visitor) moveInVisitor(state, sim, other);
+  if (def.id === 'avoir-bebe') {
+    const h = householdOf(state, sim);
+    if (h && !h.expecting) {
+      h.expecting = { due: state.time.day + 3, parents: [sim.id, other.id] };
+      log(state, `👶 ${sim.firstName} et ${other.firstName} attendent un heureux événement ! (dans 3 jours)`, 'social');
+      emit(state, { type: 'sound', id: 'love' });
+    }
+  }
+  if (def.id === 'embrasser') lifeEvent(state, sim, { kind: 'action', target: 'embrasser' });
   if (def.id === 'dire-au-revoir' && other.visitor) other.visitor.leaveAt = absMinute(state);
   r.statut = relStatus(r);
+  if (r.statut !== before && ['amis', 'meilleurs amis', 'amoureux'].includes(r.statut)) lifeEvent(state, sim, { kind: 'friend' });
   if (r.statut !== before && ['amis', 'meilleurs amis', 'amoureux'].includes(r.statut)) log(state, `${sim.firstName} et ${other.firstName} sont désormais ${r.statut} !`, 'social');
   return true;
 }
@@ -865,12 +1005,14 @@ function doAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef, m: n
     const cur = sim.skills[def.skill];
     const mood = moodOf(state, sim);
     const moodFactor = mood > 60 ? 1.25 : mood < 30 ? 0.5 : 1;
-    const gain = (def.skillRate / 60) * m * (1 / (1 + cur * 0.22)) * moodFactor * (quality > 1 ? 1.15 : 1);
+    const tl = (sim.traits ?? []).reduce((a, t) => a * (TRAITS_BY_ID[t]?.learn?.[def.skill!] ?? 1), 1);
+    const gain = (def.skillRate / 60) * m * (1 / (1 + cur * 0.22)) * moodFactor * (quality > 1 ? 1.15 : 1) * tl;
     const next = Math.min(10, cur + gain);
     if (Math.floor(next) > Math.floor(cur)) {
       log(state, `⭐ ${sim.firstName} atteint le niveau ${Math.floor(next)} en ${def.skill} !`, 'info');
       emit(state, { type: 'sound', id: 'levelup' });
       bubble(state, sim, '⭐', 30);
+      lifeEvent(state, sim, { kind: 'skill', target: def.skill, amount: Math.floor(next) });
     }
     sim.skills[def.skill] = next;
     if (sim.tastes.hobby.toLowerCase().startsWith(def.skill.slice(0, 4))) addMoodlet(state, sim, 'passion', 'S’adonne à sa passion', 8, 120);
@@ -894,6 +1036,10 @@ function doAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef, m: n
 
 function finishAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef, obj?: PlacedObject) {
   const h = householdOf(state, sim);
+  if (obj && obj.type === 'potager') gardenAction(state, sim, obj, def.id);
+  if (def.id === 'devoirs' && sim.school) sim.school.homework = true;
+  if (def.id === 'faire-velo') addMoodlet(state, sim, 'velo', 'Belle balade à vélo', 8, 240);
+  if (def.id !== 'recolter') lifeEvent(state, sim, { kind: 'action', target: def.id });
   if (def.incomePerHourPerLevel && def.skill && h) {
     const lvl = Math.floor(sim.skills[def.skill]);
     if (lvl >= 1 && q.progress >= def.duration * 0.9) {
@@ -916,7 +1062,7 @@ function finishAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef, 
 
 // ——————————————————————————————————— Libre arbitre
 
-function autonomy(state: GameState, sim: Sim, occ: Occupancy) {
+export function autonomy(state: GameState, sim: Sim, occ: Occupancy) {
   const now = absMinute(state);
   if ((sim.nextAutonomy ?? 0) > now) return;
   sim.nextAutonomy = now + 12 + Math.floor(Math.random() * 10);
@@ -942,6 +1088,19 @@ function autonomy(state: GameState, sim: Sim, occ: Occupancy) {
       queueAction(state, sim.id, sim.skills.jonglage > 2 ? 'jongler' : 'danser', { kind: 'self' }, { auto: true });
       return;
     }
+  }
+  // s'occuper des bébés
+  if (!sim.visitor && isAdultish(sim)) {
+    const baby = state.sims.find((b) => b.stage === 'bebe' && b.householdId === sim.householdId && b.pos.l === sim.pos.l && !state.sims.some((o) => o.queue.some((q) => q.simId === b.id)) && Math.min(b.needs.faim, b.needs.hygiene, b.needs.social) < 35);
+    if (baby) {
+      const act = baby.needs.faim < 35 ? 'nourrir-bebe' : baby.needs.hygiene < 35 ? 'changer-bebe' : 'bercer';
+      queueAction(state, sim.id, act, { kind: 'sim', id: baby.id }, { auto: true });
+      return;
+    }
+  }
+  // devoirs en fin d'après-midi
+  if (sim.school && !sim.school.homework && state.time.minute >= 16 * 60 && state.time.minute < 21 * 60 && Math.random() < 0.5) {
+    if (tryNeedAction(state, sim, 'devoirs', occ)) return;
   }
   // s'occuper des animaux affamés
   const hh = householdOf(state, sim);
@@ -996,38 +1155,61 @@ function trySocial(state: GameState, sim: Sim, _occ: Occupancy) {
   return true;
 }
 
-function tryNeed(state: GameState, sim: Sim, need: NeedKey, occ: Occupancy, onlyAction?: string): boolean {
+export function tryNeed(state: GameState, sim: Sim, need: NeedKey, occ: Occupancy, onlyAction?: string): boolean {
   const h = householdOf(state, sim);
-  let best: { o: PlacedObject; a: string; score: number } | null = null;
+  const cands: { o: PlacedObject; a: string; score: number }[] = [];
   for (const o of state.objects) {
     if (!objUsable(state, sim, o)) continue;
+    if ((sim.avoid?.[o.id] ?? 0) > absMinute(state)) continue;
     const def = CATALOG_BY_ID[o.type];
     if (!def) continue;
     for (const a of def.actions) {
       const ad = ACTIONS[a];
       if (!ad || ad.satisfies !== need) continue;
       if (onlyAction && a !== onlyAction) continue;
+      if (objActionOk(state, o, a)) continue;
+      if (a === 'devoirs' && !sim.school) continue;
       if (a === 'sieste' && need === 'energie' && !onlyAction) continue;
       if (ad.usesPantry && h && !hasPantry(h, ad.usesPantry) && h.money < (ad.cost ?? 0)) continue;
       if (!ad.usesPantry && ad.cost && h && h.money < ad.cost) continue;
       if (usersOf(state, o.id, sim.id) >= capacity(o)) continue;
       if (sim.visitor && (ad.anim === 'sleep' || ad.anim === 'shower')) continue;
       if (sim.stage === 'enfant' && (a === 'programmer' || a === 'ecrire-pc')) continue;
+      if (ad.minStage && !ad.minStage.includes(sim.stage)) continue;
       const dist = Math.abs(o.x - sim.pos.x) + Math.abs(o.y - sim.pos.y) + Math.abs(o.l - sim.pos.l) * 6;
       let score = (def.quality ?? 1) * 20 - dist;
-      // préférences : loisir favori
       if (ad.skill && sim.tastes.hobby.toLowerCase().startsWith(ad.skill.slice(0, 4))) score += 12;
       if (a === 'cuisiner' && sim.needs.faim > 25) score += 4;
-      score += Math.random() * 6;
-      if (!best || score > best.score) best = { o, a, score };
+      if (a === 'grignoter' && sim.needs.faim < 30) score -= 8;
+      score += traitScore(sim, a) + Math.random() * 6;
+      cands.push({ o, a, score });
     }
   }
-  if (!best) return false;
-  // vérifier qu'on peut l'atteindre
-  const spots = ACTIONS[best.a].spot === 'on' ? objTiles(best.o) : useSpots(state, occ, best.o);
-  if (!spots.length) return false;
-  queueAction(state, sim.id, best.a, { kind: 'obj', id: best.o.id }, { auto: true });
+  cands.sort((x, y) => y.score - x.score);
+  // le meilleur objet réellement accessible
+  for (const c of cands.slice(0, 6)) {
+    const spots = ACTIONS[c.a].spot === 'on' ? objTiles(c.o) : useSpots(state, occ, c.o);
+    if (!spots.length) continue;
+    queueAction(state, sim.id, c.a, { kind: 'obj', id: c.o.id }, { auto: true });
+    return true;
+  }
+  return false;
+}
+
+function tryNeedAction(state: GameState, sim: Sim, action: string, occ: Occupancy) {
+  const o = state.objects.filter((x) => CATALOG_BY_ID[x.type]?.actions.includes(action) && objUsable(state, sim, x) && x.l === sim.pos.l && (sim.avoid?.[x.id] ?? 0) <= absMinute(state))
+    .sort((a, b) => Math.abs(a.x - sim.pos.x) + Math.abs(a.y - sim.pos.y) - (Math.abs(b.x - sim.pos.x) + Math.abs(b.y - sim.pos.y)))[0];
+  if (!o || !useSpots(state, occ, o).length) return false;
+  queueAction(state, sim.id, action, { kind: 'obj', id: o.id }, { auto: true });
   return true;
+}
+
+/** préférences liées aux traits de caractère (version 3) */
+export function traitScore(sim: Sim, action: string): number {
+  const t = sim.traits ?? [];
+  let s = 0;
+  for (const tr of t) s += TRAIT_PREFS[tr]?.[action] ?? 0;
+  return s;
 }
 
 function wander(state: GameState, sim: Sim, occ: Occupancy) {
@@ -1118,6 +1300,7 @@ export function takeJob(state: GameState, simId: string, careerId: string): stri
   if (h) sendMail(state, h.id, c.name, `Bienvenue chez nous, ${sim.firstName} !`, `Vous commencez comme ${c.levels[0].title}. Horaires : ${c.start}h → ${c.start + c.hours}h, ${c.days.map((d) => ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'][d]).join(', ')}. Salaire : ${c.levels[0].salary} § par jour. Le covoiturage passe 45 min avant.`);
   log(state, `💼 ${sim.firstName} est embauché(e) : ${c.levels[0].title} !`, 'travail');
   addMoodlet(state, sim, 'embauche', 'Nouveau travail !', 10, 720);
+  lifeEvent(state, sim, { kind: 'job' });
   return null;
 }
 
@@ -1177,7 +1360,7 @@ export function inviteNeighbor(state: GameState, neighborId: string): string | n
     appearance: n.appearance,
     tastes: n.tastes,
     needs: { faim: 70, soif: 70, energie: 80, hygiene: 80, distraction: 50, social: 40 },
-    skills: { cuisine: 2, bricolage: 2, peinture: 1, musique: 1, ecriture: 1, informatique: 1, charisme: 3, sport: 2, sculpture: 0, jonglage: 0 },
+    skills: { cuisine: 2, bricolage: 2, peinture: 1, musique: 1, ecriture: 1, informatique: 1, charisme: 3, sport: 2, sculpture: 0, jonglage: 0, jardinage: 1 },
     kindness: n.kindness,
     pos: { x: ex.x + 0.5, y: ex.y + 0.5, l: 0 },
     dir: -1,
@@ -1190,6 +1373,7 @@ export function inviteNeighbor(state: GameState, neighborId: string): string | n
   };
   state.sims.push(s);
   log(state, `🚪 ${n.firstName} ${n.lastName} arrive pour une visite !`, 'social');
+  for (const hs of state.sims.filter((x) => x.householdId === state.activeHousehold)) lifeEvent(state, hs, { kind: 'guest' });
   emit(state, { type: 'sound', id: 'door' });
   return null;
 }

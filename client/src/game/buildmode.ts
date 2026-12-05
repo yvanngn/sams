@@ -2,7 +2,7 @@
 import {
   buildRoom, wallLine, setWall, floorRect, placeObject, moveObject, sellObject, recolorObject, canPlaceAt, serialize,
   CATALOG, CATALOG_BY_ID, CATEGORY_LABELS, FLOORS, WALL_COLORS, WALL_PRICES, WALL_LABELS, tierForEarned, TIERS, objTiles, objSize,
-  inLot, floorAllowed, householdLevel, type ObjCategory, type WallKind, type PlacedObject, type GameState,
+  inLot, floorAllowed, householdLevel, markDirty, CAREERS_BY_ID, WALL_STYLES, type WallStyle, type ObjCategory, type WallKind, type PlacedObject, type GameState,
 } from '@sams/shared';
 import { h, toast, vibrate } from '../ui/dom';
 import { sound } from '../audio';
@@ -11,7 +11,7 @@ import type { Ghost } from './render';
 import type { InputHandler } from './input';
 import type { Game, Mode } from './game';
 
-type Tool = 'main' | 'piece' | 'mur' | 'porte' | 'fenetre' | 'garage' | 'arche' | 'sol' | 'peinture' | 'efface-mur' | 'efface-sol';
+type Tool = 'main' | 'piece' | 'mur' | 'porte' | 'fenetre' | 'garage' | 'arche' | 'baie' | 'muret' | 'sol' | 'peinture' | 'efface-mur' | 'efface-sol';
 
 const TOOLS: { id: Tool; icon: string; label: string }[] = [
   { id: 'piece', icon: '🏠', label: 'Pièce' },
@@ -20,6 +20,8 @@ const TOOLS: { id: Tool; icon: string; label: string }[] = [
   { id: 'fenetre', icon: '🪟', label: 'Fenêtre' },
   { id: 'garage', icon: '🚘', label: 'Garage' },
   { id: 'arche', icon: '⛩️', label: 'Arche' },
+  { id: 'baie', icon: '🪟', label: 'Baie vitrée' },
+  { id: 'muret', icon: '🧱', label: 'Muret' },
   { id: 'sol', icon: '🟫', label: 'Sol' },
   { id: 'peinture', icon: '🖌️', label: 'Peindre' },
   { id: 'efface-mur', icon: '🔨', label: 'Abattre' },
@@ -31,6 +33,7 @@ export class BuildTools implements InputHandler {
   tool: Tool = 'piece';
   floorId = 'parquet';
   wallColor = '#f2e8cf';
+  wallStyle: WallStyle = 'lisse';
   ghost: Ghost | null = null;
   hoverTile: { x: number; y: number } | null = null;
   private start: { x: number; y: number } | null = null;
@@ -88,6 +91,7 @@ export class BuildTools implements InputHandler {
     // on ne restaure que la partie bâtie et l'argent
     this.st.floors = prev.floors;
     this.st.objects = prev.objects;
+    markDirty(this.st);
     for (const h0 of this.st.households) {
       const p = prev.households.find((x) => x.id === h0.id);
       if (p) h0.money = p.money;
@@ -122,7 +126,7 @@ export class BuildTools implements InputHandler {
   // ——— InputHandler
   wantsDrag() {
     if (this.game.mode === 'achat') return !!this.placing;
-    return ['piece', 'mur', 'sol', 'efface-sol', 'efface-mur', 'peinture'].includes(this.tool);
+    return ['piece', 'mur', 'muret', 'sol', 'efface-sol', 'efface-mur', 'peinture'].includes(this.tool);
   }
 
   private tileAt(sx: number, sy: number) {
@@ -151,7 +155,7 @@ export class BuildTools implements InputHandler {
   hover(sx: number, sy: number) {
     const t = this.tileAt(sx, sy);
     this.hoverTile = inLot(this.st, t.x, t.y) ? { x: t.x, y: t.y } : null;
-    if (this.game.mode === 'construction' && ['porte', 'fenetre', 'garage', 'arche'].includes(this.tool)) {
+    if (this.game.mode === 'construction' && ['porte', 'fenetre', 'garage', 'arche', 'baie'].includes(this.tool)) {
       const e = this.edgeAt(sx, sy);
       this.ghost = { edge: { ...e, ok: true } };
     }
@@ -164,6 +168,7 @@ export class BuildTools implements InputHandler {
       case 'porte':
       case 'fenetre':
       case 'garage':
+      case 'baie':
       case 'arche': {
         const e = this.edgeAt(sx, sy);
         this.snapshot();
@@ -183,7 +188,9 @@ export class BuildTools implements InputHandler {
         const w = this.st.floors.find((f) => f.level === lv)?.walls[`${e.x},${e.y},${e.side}`];
         if (!w) return toast('Touchez un mur pour le peindre');
         this.snapshot();
-        this.result(setWall(this.st, this.hid, e.x, e.y, e.side, w.kind, this.wallColor, lv), sx, sy);
+        const r = setWall(this.st, this.hid, e.x, e.y, e.side, w.kind, this.wallColor, lv);
+        if (r.ok) w.style = this.wallStyle;
+        this.result(r, sx, sy);
         break;
       }
       case 'sol':
@@ -208,7 +215,7 @@ export class BuildTools implements InputHandler {
 
   dragStart(sx: number, sy: number) {
     if (this.game.mode === 'achat') return this.buyDrag(sx, sy);
-    if (this.tool === 'mur' || this.tool === 'efface-mur' || this.tool === 'peinture') this.start = this.cornerAt(sx, sy);
+    if (this.tool === 'mur' || this.tool === 'muret' || this.tool === 'efface-mur' || this.tool === 'peinture') this.start = this.cornerAt(sx, sy);
     else this.start = this.tileAt(sx, sy);
     this.dragMove(sx, sy);
   }
@@ -216,7 +223,7 @@ export class BuildTools implements InputHandler {
   dragMove(sx: number, sy: number) {
     if (this.game.mode === 'achat') return this.buyDrag(sx, sy);
     if (!this.start) return;
-    if (this.tool === 'mur' || this.tool === 'efface-mur' || this.tool === 'peinture') {
+    if (this.tool === 'mur' || this.tool === 'muret' || this.tool === 'efface-mur' || this.tool === 'peinture') {
       let c = this.cornerAt(sx, sy);
       // contraindre à une ligne droite
       if (Math.abs(c.x - this.start.x) > Math.abs(c.y - this.start.y)) c = { x: c.x, y: this.start.y };
@@ -262,13 +269,18 @@ export class BuildTools implements InputHandler {
       if (this.tool === 'peinture') {
         const f = this.st.floors.find((fl) => fl.level === lv);
         let n = 0;
-        if (y0 === y1) for (let x = Math.min(x0, x1); x < Math.max(x0, x1); x++) { const w = f?.walls[`${x},${y0},n`]; if (w) { w.color = this.wallColor; n++; } }
-        else for (let y = Math.min(y0, y1); y < Math.max(y0, y1); y++) { const w = f?.walls[`${x0},${y},w`]; if (w) { w.color = this.wallColor; n++; } }
+        const cost = WALL_STYLES.find((x) => x.id === this.wallStyle)?.price ?? 0;
+        const paintW = (w?: { color: string; style?: WallStyle }) => { if (w) { w.color = this.wallColor; w.style = this.wallStyle; n++; } };
+        if (y0 === y1) for (let x = Math.min(x0, x1); x < Math.max(x0, x1); x++) paintW(f?.walls[`${x},${y0},n`]);
+        else for (let y = Math.min(y0, y1); y < Math.max(y0, y1); y++) paintW(f?.walls[`${x0},${y},w`]);
+        this.game.household.money -= n * cost;
         this.result({ ok: true, cost: 0 });
         if (!n) toast('Aucun mur à peindre ici');
         return;
       }
-      this.result(wallLine(this.st, this.hid, x0, y0, x1, y1, this.tool === 'efface-mur' ? null : 'mur', this.wallColor, lv), sx, sy);
+      const r = wallLine(this.st, this.hid, x0, y0, x1, y1, this.tool === 'efface-mur' ? null : this.tool === 'muret' ? 'muret' : 'mur', this.wallColor, lv);
+      if (r.ok && this.tool === 'mur' && this.wallStyle !== 'lisse') this.styleLine(x0, y0, x1, y1, lv);
+      this.result(r, sx, sy);
     } else if (g.rect) {
       const { x0, y0, x1, y1 } = g.rect;
       if (this.tool === 'piece') {
@@ -276,11 +288,23 @@ export class BuildTools implements InputHandler {
           this.undo.pop();
           return toast('Une pièce fait au moins 2×2 cases');
         }
-        this.result(buildRoom(this.st, this.hid, x0, y0, x1, y1, lv, this.floorId, this.wallColor), sx, sy);
+        const r = buildRoom(this.st, this.hid, x0, y0, x1, y1, lv, this.floorId, this.wallColor);
+        if (r.ok && this.wallStyle !== 'lisse') {
+          const ax = Math.min(x0, x1), bx = Math.max(x0, x1) + 1, ay = Math.min(y0, y1), by = Math.max(y0, y1) + 1;
+          this.styleLine(ax, ay, bx, ay, lv); this.styleLine(ax, by, bx, by, lv); this.styleLine(ax, ay, ax, by, lv); this.styleLine(bx, ay, bx, by, lv);
+        }
+        this.result(r, sx, sy);
       } else this.result(floorRect(this.st, this.hid, x0, y0, x1, y1, lv, this.tool === 'sol' ? this.floorId : null), sx, sy);
     }
     this.start = null;
     this.game.hud.refresh();
+  }
+
+  private styleLine(x0: number, y0: number, x1: number, y1: number, lv: number) {
+    const f = this.st.floors.find((fl) => fl.level === lv);
+    if (!f) return;
+    if (y0 === y1) for (let x = Math.min(x0, x1); x < Math.max(x0, x1); x++) { const w = f.walls[`${x},${y0},n`]; if (w?.kind === 'mur') w.style = this.wallStyle; }
+    else for (let y = Math.min(y0, y1); y < Math.max(y0, y1); y++) { const w = f.walls[`${x0},${y},w`]; if (w?.kind === 'mur') w.style = this.wallStyle; }
   }
 
   // ——— interface Construction
@@ -305,12 +329,15 @@ export class BuildTools implements InputHandler {
           } }, `${f.price}§`));
         }
       }
-      if (['piece', 'mur', 'peinture', 'porte', 'fenetre', 'garage', 'arche'].includes(this.tool)) {
+      if (['piece', 'mur', 'peinture'].includes(this.tool)) {
+        for (const st of WALL_STYLES) sub.append(h('button', { class: `chip ${this.wallStyle === st.id ? 'on' : ''}`, style: 'min-height:34px;font-size:13px', onclick: () => { this.wallStyle = st.id; renderSub(); } }, st.price ? `${st.label} +${st.price}§` : st.label));
+      }
+      if (['piece', 'mur', 'muret', 'peinture', 'porte', 'fenetre', 'garage', 'arche', 'baie'].includes(this.tool)) {
         if (sub.children.length) sub.append(h('span', { style: 'width:2px;height:34px;background:#d7dce6;flex:0 0 auto' }));
         for (const c of WALL_COLORS) sub.append(h('button', { class: `swatch ${this.wallColor === c ? 'on' : ''}`, style: `background:${c}`, 'aria-label': `Couleur ${c}`, onclick: () => { this.wallColor = c; renderSub(); } }));
       }
       const tips: Partial<Record<Tool, string>> = {
-        porte: `Touchez un mur · ${WALL_PRICES.porte} §`, fenetre: `Touchez un mur · ${WALL_PRICES.fenetre} §`, garage: `Touchez un mur · ${WALL_PRICES.garage} §`, arche: `Ouverture sans porte · ${WALL_PRICES.arche} §`,
+        porte: `Touchez un mur · ${WALL_PRICES.porte} §`, baie: `Touchez un mur · ${WALL_PRICES.baie} §`, muret: `Glissez · ${WALL_PRICES.muret} §/segment`, fenetre: `Touchez un mur · ${WALL_PRICES.fenetre} §`, garage: `Touchez un mur · ${WALL_PRICES.garage} §`, arche: `Ouverture sans porte · ${WALL_PRICES.arche} §`,
         'efface-mur': 'Touchez ou glissez sur des murs (remboursés à 50 %)', 'efface-sol': 'Touchez ou glissez sur le sol', main: 'Glissez pour déplacer la vue, pincez pour zoomer',
         peinture: 'Choisissez une couleur puis touchez ou glissez sur les murs',
       };
@@ -364,10 +391,11 @@ export class BuildTools implements InputHandler {
         class: `cat-item ${this.placing?.type === o.id ? 'on' : ''} ${lock ? 'lock' : ''} ${o.price > money ? 'poor' : ''}`,
         title: o.desc, 'data-item': o.id,
         onclick: () => {
+          if (lock && o.reward) return toast(`🏆 Récompense de carrière : atteignez le niveau 3 en ${CAREERS_BY_ID[o.reward]?.name ?? o.reward}`);
           if (lock) return toast(`🔒 Catalogue « ${TIERS[o.tier].label} » : gagnez ${TIERS[o.tier].earned.toLocaleString('fr-FR')} § au total pour le débloquer`);
           this.startPlacing(o.id);
         },
-      }, cv, h('span', { class: 'n' }, o.name), h('span', { class: 'p' }, `${o.price.toLocaleString('fr-FR')} §`)));
+      }, cv, h('span', { class: 'n' }, o.name), h('span', { class: 'p' }, o.reward ? '🏆 Offert' : `${o.price.toLocaleString('fr-FR')} §`)));
     }
     cat.append(items);
     this.updatePlaceBar();

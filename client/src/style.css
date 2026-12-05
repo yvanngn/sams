@@ -112,7 +112,7 @@ h1, h2, h3 { margin: 0 0 8px; line-height: 1.15; }
 /* ——— Création de sims */
 .cas { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 14px; }
 .cas > * { min-width: 0; }
-@media (max-width: 760px) { .cas { grid-template-columns: 1fr; } .preview { height: 30vh; min-height: 190px; } .preview svg { height: 94%; width: auto; } }
+@media (max-width: 760px) { .cas { grid-template-columns: 1fr; } .preview { height: 30vh; min-height: 190px; } .preview svg { height: calc(100% - 14px); width: auto; max-width: 92%; flex: 0 0 auto; } }
 .preview { background: radial-gradient(circle at 50% 70%, #fff 0%, #dff3ef 60%, #bfe6df 100%); border-radius: 20px; display: flex; align-items: flex-end; justify-content: center; min-height: 260px; position: relative; overflow: hidden; }
 .preview svg { width: 70%; max-width: 230px; height: auto; margin-bottom: 8px; }
 .preview .floor { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); width: 60%; height: 24px; border-radius: 50%; background: rgba(0,0,0,.1); }
@@ -134,7 +134,7 @@ h1, h2, h3 { margin: 0 0 8px; line-height: 1.15; }
 
 /* ——— Jeu */
 #game { position: absolute; inset: 0; background: #6fb36b; }
-#game canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#game > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .hud-top { position: absolute; top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right)); display: flex; gap: 8px; align-items: flex-start; pointer-events: none; z-index: 5; }
 .hud-top > * { pointer-events: auto; }
 .pill { background: rgba(255,255,255,.95); border-radius: 14px; padding: 6px 12px; min-height: 48px; display: flex; align-items: center; gap: 8px; box-shadow: 0 3px 0 rgba(0,0,0,.15); font-weight: 800; color: var(--ink); }

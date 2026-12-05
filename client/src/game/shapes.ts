@@ -9,6 +9,9 @@ export const WALL_H_LOW = 1.05; // murs « coupés »
 export const WALL_H_HIGH = 2.9;
 export const LEVEL_H = 3 * UNIT;
 
+/** teinte saisonnière du feuillage (définie par le rendu) */
+export const season = { leaf: '#4f9d4a', light: '#8fd18a', snow: false };
+
 export const iso = (x: number, y: number, z = 0) => ({ x: (x - y) * (TW / 2), y: (x + y) * (TH / 2) - z * UNIT });
 
 export type Shape =
@@ -115,10 +118,10 @@ export function objectShapes(type: string, rot: number, color?: string, t = 0): 
       : [[0, 0, 0.35, 1], [-0.12, 0.08, 0.2, 0.8], [0.12, -0.06, 0.25, 0.8]];
     for (const [dx, dy, dz, s] of leafs) {
       const p = iso(cx + dx, cy + dy, base + dz);
-      out.push({ k: 'circle', x: p.x, y: p.y, r: R * s, fill: shade('#4f9d4a', (dz - 1) * 0.15), stroke: '#2f6b2c' });
+      out.push({ k: 'circle', x: p.x, y: p.y, r: R * s, fill: shade(tree ? season.leaf : '#4f9d4a', (dz - 1) * 0.15), stroke: shade(tree ? season.leaf : '#4f9d4a', -0.35) });
     }
     const hi = iso(cx - 0.1, cy - 0.1, base + (tree ? 2.1 : 0.5));
-    out.push({ k: 'circle', x: hi.x, y: hi.y, r: R * 0.35, fill: '#8fd18a', alpha: 0.7 });
+    out.push({ k: 'circle', x: hi.x, y: hi.y, r: R * 0.35, fill: tree && season.snow ? '#ffffff' : tree ? season.light : '#8fd18a', alpha: tree && season.snow ? 0.95 : 0.7 });
   }
   if (fx.includes('flame')) {
     const p = iso(sw / 2, sd / 2, T);

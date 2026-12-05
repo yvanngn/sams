@@ -1,3 +1,4 @@
+import { EXTRA_CATALOG } from './catalog2';
 // Catalogue des objets. Chaque objet est dessiné à partir de « boîtes » isométriques
 // (coordonnées en cases, hauteur en unités de 32 px) : le rendu est procédural et coloriable.
 
@@ -38,6 +39,8 @@ export interface ObjDef {
   indoor?: boolean;
   /** objet unique non vendable (boîte aux lettres) */
   fixed?: boolean;
+  /** récompense d'une carrière (débloquée par promotion) */
+  reward?: string;
 }
 
 const b = (x: number, y: number, w: number, d: number, z: number, h: number, c: string): Box => ({ x, y, w, d, z, h, c });
@@ -68,7 +71,7 @@ export const CATALOG: ObjDef[] = [
   { id: 'chaise-pliante', name: 'Chaise pliante', cat: 'camping', price: 25, tier: 0, w: 1, d: 1, actions: ['asseoir'], look: [b(0.25, 0.25, 0.5, 0.5, 0.45, 0.08, '$'), b(0.25, 0.25, 0.5, 0.08, 0.45, 0.6, '$'), b(0.3, 0.3, 0.05, 0.05, 0, 0.45, METAL), b(0.65, 0.65, 0.05, 0.05, 0, 0.45, METAL)], color: '#2a9d8f', colors: ['#2a9d8f', '#e9c46a', '#e63946'], desc: 'Légère et pas chère.' },
 
   // ——— Fixes
-  { id: 'boite-lettres', name: 'Boîte aux lettres', cat: 'jardin', price: 0, tier: 0, w: 1, d: 1, actions: ['courrier', 'journal', 'aller-courses'], look: [b(0.45, 0.45, 0.1, 0.1, 0, 1, WOOD_D), b(0.28, 0.35, 0.44, 0.3, 1, 0.4, '#d62828')], fx: ['mail'], fixed: true, desc: 'Courrier et petites annonces.' },
+  { id: 'boite-lettres', name: 'Boîte aux lettres', cat: 'jardin', price: 0, tier: 0, w: 1, d: 1, actions: ['courrier', 'journal', 'aller-courses', 'sortir'], look: [b(0.45, 0.45, 0.1, 0.1, 0, 1, WOOD_D), b(0.28, 0.35, 0.44, 0.3, 1, 0.4, '#d62828')], fx: ['mail'], fixed: true, desc: 'Courrier et petites annonces.' },
 
   // ——— Cuisine
   { id: 'frigo', name: 'Réfrigérateur Basique', cat: 'cuisine', price: 450, tier: 0, w: 1, d: 1, actions: ['manger', 'cuisiner', 'grignoter', 'boire'], look: [b(0.1, 0.15, 0.8, 0.7, 0, 2.3, '$')], fx: ['fridge'], color: WHITE, colors: [WHITE, '#d0d7de', '#e63946', '#2b2d42'], indoor: true, desc: 'Garde vos courses au frais.' },
@@ -76,7 +79,7 @@ export const CATALOG: ObjDef[] = [
   { id: 'plan-travail', name: 'Plan de travail', cat: 'cuisine', price: 180, tier: 0, w: 1, d: 1, actions: ['cuisiner'], look: [b(0, 0.1, 1, 0.8, 0, 1.05, '$'), b(0, 0.08, 1, 0.84, 1.05, 0.1, '#e0d8c8')], color: '#8ecae6', colors: ['#8ecae6', WOOD, WHITE, '#2b2d42', '#ffb703'], indoor: true, desc: 'Pour préparer de vrais repas.' },
   { id: 'gaziniere', name: 'Gazinière', cat: 'cuisine', price: 380, tier: 0, w: 1, d: 1, actions: ['cuisiner'], look: [b(0.05, 0.1, 0.9, 0.8, 0, 1.1, WHITE), b(0.05, 0.08, 0.9, 0.84, 1.1, 0.06, DARK)], quality: 1.1, indoor: true, desc: 'Quatre feux, zéro excuse.' },
   { id: 'evier', name: 'Évier', cat: 'cuisine', price: 160, tier: 0, w: 1, d: 1, actions: ['boire-eau', 'laver-mains'], look: [b(0, 0.1, 1, 0.8, 0, 1.05, '$'), b(0.15, 0.2, 0.7, 0.6, 1.05, 0.08, METAL)], fx: ['water'], color: WHITE, colors: [WHITE, WOOD, '#8ecae6'], indoor: true, desc: 'Eau courante !' },
-  { id: 'table-cuisine', name: 'Table de cuisine', cat: 'cuisine', price: 140, tier: 0, w: 2, d: 1, actions: ['manger', 'ecrire'], look: [b(0.1, 0.1, 1.8, 0.8, 0.95, 0.1, '$'), b(0.15, 0.15, 0.1, 0.1, 0, 0.95, '$d'), b(1.75, 0.75, 0.1, 0.1, 0, 0.95, '$d'), b(1.75, 0.15, 0.1, 0.1, 0, 0.95, '$d'), b(0.15, 0.75, 0.1, 0.1, 0, 0.95, '$d')], color: WOOD, colors: [WOOD, WHITE, '#264653', '#e9c46a'], indoor: false, desc: 'On y mange, on y discute.' },
+  { id: 'table-cuisine', name: 'Table de cuisine', cat: 'cuisine', price: 140, tier: 0, w: 2, d: 1, actions: ['manger', 'ecrire', 'devoirs'], look: [b(0.1, 0.1, 1.8, 0.8, 0.95, 0.1, '$'), b(0.15, 0.15, 0.1, 0.1, 0, 0.95, '$d'), b(1.75, 0.75, 0.1, 0.1, 0, 0.95, '$d'), b(1.75, 0.15, 0.1, 0.1, 0, 0.95, '$d'), b(0.15, 0.75, 0.1, 0.1, 0, 0.95, '$d')], color: WOOD, colors: [WOOD, WHITE, '#264653', '#e9c46a'], indoor: false, desc: 'On y mange, on y discute.' },
   { id: 'chaise', name: 'Chaise en bois', cat: 'cuisine', price: 60, tier: 0, w: 1, d: 1, actions: ['asseoir'], look: [b(0.25, 0.25, 0.5, 0.5, 0.55, 0.08, '$'), b(0.25, 0.25, 0.5, 0.08, 0.55, 0.8, '$'), b(0.27, 0.27, 0.07, 0.07, 0, 0.55, '$d'), b(0.66, 0.66, 0.07, 0.07, 0, 0.55, '$d')], color: WOOD, colors: [WOOD, WHITE, '#e63946', '#2a9d8f'], desc: 'Classique.' },
   { id: 'micro-ondes', name: 'Micro-ondes', cat: 'cuisine', price: 110, tier: 1, w: 1, d: 1, actions: ['grignoter', 'manger'], look: [b(0.15, 0.25, 0.7, 0.5, 0, 0.5, DARK)], fx: ['screen'], quality: 1.1, indoor: true, desc: 'Réchauffe en 2 minutes chrono.' },
   { id: 'machine-cafe', name: 'Machine à expresso', cat: 'cuisine', price: 290, tier: 2, w: 1, d: 1, actions: ['boire'], look: [b(0.25, 0.3, 0.5, 0.4, 0, 0.7, '#3d3d3d'), b(0.3, 0.32, 0.4, 0.2, 0.7, 0.1, METAL)], quality: 1.3, desc: 'Un petit noir et ça repart.' },
@@ -117,10 +120,10 @@ export const CATALOG: ObjDef[] = [
   { id: 'lustre', name: 'Lustre de cristal', cat: 'deco', price: 3800, tier: 4, w: 1, d: 1, actions: ['admirer'], walkable: true, look: [b(0.47, 0.47, 0.06, 0.06, 2.2, 0.6, '#d4af37'), b(0.25, 0.25, 0.5, 0.5, 1.8, 0.4, '#e0f7ff')], fx: ['lamp'], decor: 5, desc: 'Scintillant de mille feux.' },
 
   // ——— Bureau
-  { id: 'bureau', name: 'Bureau', cat: 'bureau', price: 180, tier: 0, w: 2, d: 1, actions: ['ecrire'], look: [b(0.05, 0.1, 1.9, 0.8, 0.95, 0.1, '$'), b(0.05, 0.1, 0.5, 0.8, 0, 0.95, '$d'), b(1.8, 0.1, 0.1, 0.8, 0, 0.95, '$d')], color: WOOD, colors: [WOOD, WHITE, DARK], desc: 'Un vrai poste de travail.' },
-  { id: 'ordinateur', name: 'Ordinateur Balou PC', cat: 'bureau', price: 650, tier: 0, w: 1, d: 1, actions: ['chercher-emploi', 'jouer-pc', 'programmer', 'ecrire-pc', 'commander', 'adopter', 'inviter'], look: [b(0.1, 0.2, 0.8, 0.6, 0, 0.95, '#d8d8d8'), b(0.25, 0.5, 0.5, 0.1, 0.95, 0.6, DARK)], fx: ['screen'], desc: 'Annonces, jeux, courses en ligne…' },
-  { id: 'pc-gamer', name: 'PC Gamer RGB', cat: 'bureau', price: 2200, tier: 2, w: 2, d: 1, actions: ['chercher-emploi', 'jouer-pc', 'programmer', 'ecrire-pc', 'commander', 'adopter', 'inviter'], look: [b(0.05, 0.1, 1.9, 0.8, 0, 0.95, DARK), b(0.2, 0.5, 1.2, 0.08, 0.95, 0.75, '#111111'), b(1.5, 0.3, 0.35, 0.5, 0.95, 0.8, '#7b2cbf')], fx: ['screen'], quality: 1.5, desc: '240 images par seconde.' },
-  { id: 'telephone', name: 'Téléphone fixe', cat: 'bureau', price: 50, tier: 0, w: 1, d: 1, actions: ['inviter', 'commander', 'chercher-emploi'], look: [b(0.3, 0.3, 0.4, 0.4, 0, 0.9, WOOD_D), b(0.35, 0.35, 0.3, 0.3, 0.9, 0.15, '#e63946')], desc: 'Allô ?' },
+  { id: 'bureau', name: 'Bureau', cat: 'bureau', price: 180, tier: 0, w: 2, d: 1, actions: ['ecrire', 'devoirs'], look: [b(0.05, 0.1, 1.9, 0.8, 0.95, 0.1, '$'), b(0.05, 0.1, 0.5, 0.8, 0, 0.95, '$d'), b(1.8, 0.1, 0.1, 0.8, 0, 0.95, '$d')], color: WOOD, colors: [WOOD, WHITE, DARK], desc: 'Un vrai poste de travail.' },
+  { id: 'ordinateur', name: 'Ordinateur Balou PC', cat: 'bureau', price: 650, tier: 0, w: 1, d: 1, actions: ['chercher-emploi', 'jouer-pc', 'programmer', 'ecrire-pc', 'commander', 'adopter', 'inviter', 'sortir', 'banque'], look: [b(0.1, 0.2, 0.8, 0.6, 0, 0.95, '#d8d8d8'), b(0.25, 0.5, 0.5, 0.1, 0.95, 0.6, DARK)], fx: ['screen'], desc: 'Annonces, jeux, courses en ligne…' },
+  { id: 'pc-gamer', name: 'PC Gamer RGB', cat: 'bureau', price: 2200, tier: 2, w: 2, d: 1, actions: ['chercher-emploi', 'jouer-pc', 'programmer', 'ecrire-pc', 'commander', 'adopter', 'inviter', 'sortir', 'banque'], look: [b(0.05, 0.1, 1.9, 0.8, 0, 0.95, DARK), b(0.2, 0.5, 1.2, 0.08, 0.95, 0.75, '#111111'), b(1.5, 0.3, 0.35, 0.5, 0.95, 0.8, '#7b2cbf')], fx: ['screen'], quality: 1.5, desc: '240 images par seconde.' },
+  { id: 'telephone', name: 'Téléphone fixe', cat: 'bureau', price: 50, tier: 0, w: 1, d: 1, actions: ['inviter', 'commander', 'chercher-emploi', 'sortir', 'banque'], look: [b(0.3, 0.3, 0.4, 0.4, 0, 0.9, WOOD_D), b(0.35, 0.35, 0.3, 0.3, 0.9, 0.15, '#e63946')], desc: 'Allô ?' },
   { id: 'echiquier', name: 'Table d’échecs', cat: 'bureau', price: 260, tier: 1, w: 1, d: 1, actions: ['echecs'], look: [b(0.15, 0.15, 0.7, 0.7, 0.8, 0.08, '#efe6d2'), b(0.4, 0.4, 0.2, 0.2, 0, 0.8, WOOD_D)], fx: ['chess'], desc: 'Stratégie et logique.' },
 
   // ——— Loisirs / compétences
@@ -154,6 +157,8 @@ export const CATALOG: ObjDef[] = [
   // ——— Construction
   { id: 'escalier', name: 'Escalier', cat: 'construction', price: 400, tier: 0, w: 1, d: 1, actions: [], walkable: true, look: [b(0, 0, 1, 0.25, 0, 0.5, '$'), b(0, 0.25, 1, 0.25, 0, 1, '$'), b(0, 0.5, 1, 0.25, 0, 1.5, '$'), b(0, 0.75, 1, 0.25, 0, 2, '$')], color: WOOD, colors: [WOOD, WHITE, DARK, '#9e9e9e'], desc: 'Relie un niveau au niveau supérieur (sous-sol, étages, grenier).' },
 ];
+
+CATALOG.push(...EXTRA_CATALOG);
 
 export const CATALOG_BY_ID: Record<string, ObjDef> = Object.fromEntries(CATALOG.map((o) => [o.id, o]));
 
@@ -190,9 +195,22 @@ export const FLOORS: FloorDef[] = [
   { id: 'terrasse', name: 'Dalles de terrasse', price: 9, color: '#c9b79c', pattern: 'stone', tier: 0 },
   { id: 'marbre', name: 'Marbre', price: 40, color: '#f3f0ea', pattern: 'tiles', tier: 3 },
   { id: 'tomettes', name: 'Tomettes', price: 15, color: '#c0603a', pattern: 'tiles', tier: 1 },
+  { id: 'chevron', name: 'Parquet chevron', price: 22, color: '#b9834f', pattern: 'planks', tier: 2 },
+  { id: 'paves', name: 'Pavés', price: 12, color: '#9a948a', pattern: 'stone', tier: 0 },
+  { id: 'gazon', name: 'Gazon synthétique', price: 6, color: '#5fb24d', pattern: 'carpet', tier: 0 },
+  { id: 'tapis-rouge', name: 'Tapis rouge', price: 25, color: '#a4161a', pattern: 'carpet', tier: 2 },
+  { id: 'ardoise', name: 'Ardoise', price: 20, color: '#4a5560', pattern: 'tiles', tier: 1 },
+  { id: 'terrazzo', name: 'Terrazzo', price: 28, color: '#e6ddd0', pattern: 'stone', tier: 2 },
 ];
 export const FLOORS_BY_ID: Record<string, FloorDef> = Object.fromEntries(FLOORS.map((f) => [f.id, f]));
 
-export const WALL_COLORS = ['#f2e8cf', '#ffffff', '#e9c46a', '#a8dadc', '#f4a261', '#cdb4db', '#90be6d', '#bc4749', '#8d99ae', '#d6ccc2', '#b08968', '#457b9d'];
-export const WALL_PRICES = { mur: 15, porte: 80, fenetre: 70, garage: 450, arche: 30 } as const;
-export const WALL_LABELS = { mur: 'Mur', porte: 'Porte', fenetre: 'Fenêtre', garage: 'Porte de garage', arche: 'Arche' } as const;
+export const WALL_COLORS = ['#f2e8cf', '#2b2d42', '#e07a5f', '#81b29a', '#f9c74f', '#ffffff', '#e9c46a', '#a8dadc', '#f4a261', '#cdb4db', '#90be6d', '#bc4749', '#8d99ae', '#d6ccc2', '#b08968', '#457b9d'];
+export const WALL_PRICES = { mur: 15, porte: 80, fenetre: 70, garage: 450, arche: 30, baie: 160, muret: 10 } as const;
+export const WALL_LABELS = { mur: 'Mur', porte: 'Porte', fenetre: 'Fenêtre', garage: 'Porte de garage', arche: 'Arche', baie: 'Baie vitrée', muret: 'Muret' } as const;
+export const WALL_STYLES = [
+  { id: 'lisse', label: 'Enduit', price: 0 },
+  { id: 'brique', label: 'Brique', price: 8 },
+  { id: 'pierre', label: 'Pierre', price: 12 },
+  { id: 'bois', label: 'Bardage bois', price: 10 },
+  { id: 'carrelage', label: 'Faïence', price: 10 },
+] as const;

@@ -9,3 +9,5 @@ export * from './sim/create';
 export * from './sim/build';
 export * from './sim/life';
 export * from './sim/save';
+export * from './sim/life2';
+export * from './data/traits';

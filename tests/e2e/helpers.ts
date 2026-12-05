@@ -61,7 +61,7 @@ export async function tapObject(page: Page, type: string) {
     const o = g.state.objects.find((ob) => ob.type === t)!;
     (g as any).setSpeed(0); // pause le temps de viser
     // éloigner les sims de l'objet pour ne pas les toucher par erreur
-    for (const s of g.state.sims) if (Math.abs(s.pos.x - o.x) + Math.abs(s.pos.y - o.y) < 3) s.pos = { x: (o.x + 4) % (g.state as any).lot.w + 0.5, y: Math.min((g.state as any).lot.h - 2, o.y + 3) + 0.5, l: 0 };
+    for (const s of g.state.sims) if (Math.abs(s.pos.x - o.x) + Math.abs(s.pos.y - o.y) < 4) { s.pos = { x: 0.5, y: 0.5, l: 0 }; s.path = []; s.queue = []; }
     (g.world as any).centerOn(o.x + 0.5, o.y + 0.5, o.l); (g.world as any).cam.y -= (g.world as any).app.screen.height * 0.15;
     return g.world.tileToScreen(o.x + 0.5, o.y + 0.5, o.l);
   }, type);

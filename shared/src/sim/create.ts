@@ -3,8 +3,10 @@ import { SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, HAIR_STYLES, TOPS, B
 import { LOTS_BY_ID, STARTING_FUNDS, APARTMENT_FUNDS, type LotDef } from '../data/world';
 import { CATALOG_BY_ID } from '../data/catalog';
 import { SKILLS } from '../data/world';
+import { TRAITS, TRAITS_BY_ID } from '../data/traits';
+import { refreshWishes } from './life2';
 import { pick, uid, log } from './util';
-import { getFloor, buildOccupancy, key, objTiles, inLot } from './grid';
+import { getFloor, buildOccupancy, key, objTiles, inLot, useSpots, markDirty } from './grid';
 
 export interface SimDraft {
   firstName: string;
@@ -13,6 +15,7 @@ export interface SimDraft {
   age: number;
   appearance: Appearance;
   tastes: Tastes;
+  traits?: string[];
 }
 
 export interface FamilyDraft {
@@ -22,7 +25,7 @@ export interface FamilyDraft {
 
 export function randomAppearance(gender: Gender, r = Math.random): Appearance {
   const fem = gender === 'femme';
-  const hairPool = fem ? ['long', 'carre', 'queue', 'chignon', 'couettes', 'boucles', 'afro', 'meche'] : ['court', 'rase', 'meche', 'afro', 'crete', 'boucles', 'chauve', 'court'];
+  const hairPool = fem ? ['long', 'carre', 'queue', 'chignon', 'couettes', 'boucles', 'afro', 'meche', 'tresses', 'ondule', 'bob', 'haut', 'macarons', 'frange', 'pixie'] : ['court', 'rase', 'meche', 'afro', 'crete', 'boucles', 'chauve', 'court', 'dreads', 'mulet', 'banane', 'pixie'];
   return {
     skin: pick(SKIN_TONES, r()),
     hairStyle: pick(hairPool, r()),
@@ -30,9 +33,9 @@ export function randomAppearance(gender: Gender, r = Math.random): Appearance {
     eyeColor: pick(EYE_COLORS, r()),
     height: Math.round((0.9 + r() * 0.2) * 100) / 100,
     weight: Math.round((0.85 + r() * 0.35) * 100) / 100,
-    top: pick(fem ? ['tshirt', 'robe', 'pull', 'chemise', 'debardeur'] : ['tshirt', 'chemise', 'pull', 'sweat', 'veste'], r()),
+    top: pick(fem ? ['tshirt', 'robe', 'pull', 'chemise', 'debardeur', 'blouse', 'mariniere', 'salopette', 'kimono'] : ['tshirt', 'chemise', 'pull', 'sweat', 'veste', 'polo', 'hawaienne', 'carreaux', 'doudoune'], r()),
     topColor: pick(CLOTH_COLORS, r()),
-    bottom: pick(fem ? ['jean', 'jupe', 'short', 'pantalon'] : ['jean', 'pantalon', 'short', 'jogging'], r()),
+    bottom: pick(fem ? ['jean', 'jupe', 'short', 'pantalon', 'legging', 'jupe-longue', 'slim'] : ['jean', 'pantalon', 'short', 'jogging', 'cargo', 'pantacourt', 'slim'], r()),
     bottomColor: pick(['#264653', '#2b2d42', '#8d99ae', '#a0522d', '#3a86ff', '#111111', '#f4f1de'], r()),
     shoesColor: pick(['#2b2d42', '#ffffff', '#a0522d', '#e63946', '#111111'], r()),
     accessory: r() < 0.6 ? 'aucun' : pick(ACCESSORIES.map((a) => a.id).filter((a) => fem ? a !== 'barbe' && a !== 'moustache' : a !== 'noeud'), r()),
@@ -48,6 +51,16 @@ export function randomTastes(r = Math.random): Tastes {
   };
 }
 
+export function randomTraits(r = Math.random, n = 2): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < 20 && out.length < n; i++) {
+    const t = TRAITS[Math.floor(r() * TRAITS.length)];
+    if (out.includes(t.id) || out.some((o) => t.not?.includes(o) || TRAITS_BY_ID[o]?.not?.includes(t.id))) continue;
+    out.push(t.id);
+  }
+  return out;
+}
+
 export function randomDraft(lastName?: string, r = Math.random, opts?: { gender?: Gender; age?: number }): SimDraft {
   const gender: Gender = opts?.gender ?? (r() < 0.47 ? 'femme' : r() < 0.94 ? 'homme' : 'autre');
   const age = opts?.age ?? Math.floor(20 + r() * 40);
@@ -58,6 +71,7 @@ export function randomDraft(lastName?: string, r = Math.random, opts?: { gender?
     age,
     appearance: randomAppearance(gender, r),
     tastes: randomTastes(r),
+    traits: randomTraits(r),
   };
 }
 
@@ -79,7 +93,8 @@ export function makeSim(state: GameState, d: SimDraft, householdId: string, pos 
     tastes: { ...d.tastes },
     needs: { faim: 80, soif: 80, energie: 85, hygiene: 85, distraction: 70, social: 70 },
     skills,
-    kindness: 10,
+    traits: (d.traits ?? []).slice(0, 3),
+    kindness: 10 + (d.traits ?? []).reduce((a, t) => a + (TRAITS_BY_ID[t]?.kindness ?? 0), 0),
     pos: { ...pos, x: pos.x + 0.5, y: pos.y + 0.5 },
     dir: 1,
     path: [],
@@ -87,6 +102,10 @@ export function makeSim(state: GameState, d: SimDraft, householdId: string, pos 
     moodlets: [],
     careToday: 0,
     careSamples: 0,
+    school: stageForAge(d.age) === 'enfant' || stageForAge(d.age) === 'ado' ? { grade: 50, homework: false } : undefined,
+    fears: [pick(['licencie', 'bagarre', 'rejet', 'faim', 'pluie', 'pauvre'])],
+    happiness: 0,
+    ageDays: 0,
   };
 }
 
@@ -146,6 +165,7 @@ export function addObject(state: GameState, type: string, x: number, y: number, 
   const def = CATALOG_BY_ID[type];
   const o: PlacedObject = { id: uid(state, 'o'), type, x, y, l, rot, householdId, color: color ?? def?.color };
   state.objects.push(o);
+  markDirty(state);
   return o;
 }
 
@@ -160,13 +180,25 @@ export function placeNear(state: GameState, type: string, cx: number, cy: number
         if (zone && (x < zone.x0 || y < zone.y0 || x + (CATALOG_BY_ID[type]?.w ?? 1) - 1 > zone.x1 || y + (CATALOG_BY_ID[type]?.d ?? 1) - 1 > zone.y1)) continue;
         if (!zone && y >= state.lot.h - 1) continue; // garder la sortie libre
         if (canPlaceAt(state, type, x, y, l, 0)) {
-          // laisser une case de passage autour
-          return addObject(state, type, x, y, l, 0, householdId);
+          const o = addObject(state, type, x, y, l, 0, householdId);
+          // garder chaque objet accessible : sinon on essaie ailleurs
+          if (allReachable(state, l)) return o;
+          state.objects.pop();
         }
       }
     }
   }
   return null;
+}
+
+function allReachable(state: GameState, l: number) {
+  const occ = buildOccupancy(state);
+  for (const o of state.objects) {
+    if (o.l !== l || o.type === 'escalier' || CATALOG_BY_ID[o.type]?.walkable) continue;
+    if (!CATALOG_BY_ID[o.type]?.actions.length) continue;
+    if (useSpots(state, occ, o).length < 1) return false;
+  }
+  return true;
 }
 
 export function addRectWalls(floor: Floor, x0: number, y0: number, x1: number, y1: number, color: string) {
@@ -244,6 +276,7 @@ export function newGame(lotId: string, families: FamilyDraft[], r = Math.random)
   }
   generateNeighbors(state, r);
   state.selectedSim = state.sims.find((s) => s.householdId === state.activeHousehold)?.id;
+  for (const s of state.sims) refreshWishes(state, s);
   log(state, `Bienvenue à Balouville, ${lot.name} !`, 'info', false);
   welcomeMail(state);
   return state;

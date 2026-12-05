@@ -8,6 +8,8 @@ export interface AvatarOpts {
   stage?: AgeStage;
   gender?: Gender;
   mood?: number;
+  /** vu de dos */
+  back?: boolean;
   /** bouche ouverte (parole) */
   open?: boolean;
 }
@@ -45,6 +47,17 @@ function hairBack(style: string, c: string, cx: number, cy: number) {
       return `<ellipse cx="${cx - 30}" cy="${cy + 6}" rx="8" ry="14" fill="${d}" stroke="${OUT}" stroke-width="1.6"/><ellipse cx="${cx + 30}" cy="${cy + 6}" rx="8" ry="14" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
     case 'afro':
       return `<circle cx="${cx}" cy="${cy - 6}" r="33" fill="${c}" stroke="${OUT}" stroke-width="1.6"/>`;
+    case 'tresses':
+      return `<g fill="${d}" stroke="${OUT}" stroke-width="1.3">${[0, 1, 2, 3, 4].map((i) => `<ellipse cx="${cx - 24}" cy="${cy + 10 + i * 8}" rx="5" ry="5"/><ellipse cx="${cx + 24}" cy="${cy + 10 + i * 8}" rx="5" ry="5"/>`).join('')}</g>`;
+    case 'dreads':
+      return `<g fill="${d}" stroke="${OUT}" stroke-width="1.2">${[-26, -20, -14, 14, 20, 26].map((dx) => `<rect x="${cx + dx - 3}" y="${cy - 6}" width="6" height="${34 + (Math.abs(dx) % 7)}" rx="3"/>`).join('')}</g>`;
+    case 'frange':
+    case 'bob':
+      return `<path d="M${cx - 27} ${cy - 2} Q${cx - 30} ${cy + 18} ${cx - 24} ${cy + 20} L${cx + 24} ${cy + 20} Q${cx + 30} ${cy + 18} ${cx + 27} ${cy - 2} Z" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
+    case 'mulet':
+      return `<path d="M${cx - 20} ${cy + 8} Q${cx - 24} ${cy + 32} ${cx - 14} ${cy + 34} L${cx + 14} ${cy + 34} Q${cx + 24} ${cy + 32} ${cx + 20} ${cy + 8} Z" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
+    case 'ondule':
+      return `<path d="M${cx - 27} ${cy - 4} Q${cx - 34} ${cy + 10} ${cx - 26} ${cy + 20} Q${cx - 34} ${cy + 32} ${cx - 22} ${cy + 48} L${cx + 22} ${cy + 48} Q${cx + 34} ${cy + 32} ${cx + 26} ${cy + 20} Q${cx + 34} ${cy + 10} ${cx + 27} ${cy - 4} Z" fill="${d}" stroke="${OUT}" stroke-width="1.6"/>`;
     case 'boucles':
       return `<g fill="${d}" stroke="${OUT}" stroke-width="1.4">${[-26, -18, 18, 26].map((dx, i) => `<circle cx="${cx + dx}" cy="${cy + 8 + (i % 2) * 6}" r="8"/>`).join('')}</g>`;
     default:
@@ -72,6 +85,20 @@ function hairFront(style: string, c: string, cx: number, cy: number) {
       return `<circle cx="${cx}" cy="${cy - 32}" r="10" fill="${c}" stroke="${OUT}" stroke-width="1.6"/><path d="${top} Q${cx + 18} ${cy - 18} ${cx} ${cy - 20} Q${cx - 18} ${cy - 18} ${cx - 25} ${cy - 2} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/>`;
     case 'boucles':
       return `<g fill="${c}" stroke="${OUT}" stroke-width="1.4">${[-20, -10, 0, 10, 20].map((dx, i) => `<circle cx="${cx + dx}" cy="${cy - 22 + Math.abs(dx) * 0.35 - (i % 2) * 3}" r="9"/>`).join('')}<circle cx="${cx - 24}" cy="${cy - 6}" r="7"/><circle cx="${cx + 24}" cy="${cy - 6}" r="7"/></g>`;
+    case 'frange':
+      return `<path d="${top} L${cx + 24} ${cy - 8} L${cx - 24} ${cy - 8} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/><path d="M${cx - 6} ${cy - 25} Q${cx + 6} ${cy - 28} ${cx + 14} ${cy - 22}" stroke="${hl}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+    case 'banane':
+      return `<path d="${top} Q${cx + 20} ${cy - 18} ${cx} ${cy - 20} Q${cx - 20} ${cy - 18} ${cx - 25} ${cy - 2} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/><path d="M${cx - 18} ${cy - 22} Q${cx - 10} ${cy - 46} ${cx + 16} ${cy - 38} Q${cx + 22} ${cy - 30} ${cx + 12} ${cy - 24} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/><path d="M${cx - 8} ${cy - 36} Q${cx + 4} ${cy - 42} ${cx + 12} ${cy - 34}" stroke="${hl}" stroke-width="3" fill="none"/>`;
+    case 'pixie':
+      return `<path d="${top} Q${cx + 26} ${cy - 6} ${cx + 14} ${cy - 8} Q${cx} ${cy - 18} ${cx - 16} ${cy - 10} Q${cx - 26} ${cy - 4} ${cx - 25} ${cy - 2} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/>`;
+    case 'haut':
+      return `<circle cx="${cx}" cy="${cy - 36}" r="9" fill="${c}" stroke="${OUT}" stroke-width="1.6"/><path d="${top} Q${cx + 18} ${cy - 20} ${cx} ${cy - 22} Q${cx - 18} ${cy - 20} ${cx - 25} ${cy - 2} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/>`;
+    case 'macarons':
+      return `<circle cx="${cx - 18}" cy="${cy - 28}" r="9" fill="${c}" stroke="${OUT}" stroke-width="1.6"/><circle cx="${cx + 18}" cy="${cy - 28}" r="9" fill="${c}" stroke="${OUT}" stroke-width="1.6"/><path d="${top} Q${cx + 18} ${cy - 18} ${cx} ${cy - 20} Q${cx - 18} ${cy - 18} ${cx - 25} ${cy - 2} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/>`;
+    case 'dreads':
+      return `<path d="${top} Q${cx + 18} ${cy - 18} ${cx} ${cy - 20} Q${cx - 18} ${cy - 18} ${cx - 25} ${cy - 2} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/>${[-14, -5, 5, 14].map((dx) => `<rect x="${cx + dx - 3}" y="${cy - 26}" width="6" height="16" rx="3" fill="${c}" stroke="${OUT}" stroke-width="1.2"/>`).join('')}`;
+    case 'mulet':
+      return `<path d="${top} Q${cx + 22} ${cy - 14} ${cx + 8} ${cy - 16} Q${cx - 6} ${cy - 10} ${cx - 25} ${cy - 2} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/>`;
     default:
       // long, carre, queue, couettes : frange
       return `<path d="${top} Q${cx + 18} ${cy - 12} ${cx + 4} ${cy - 18} Q${cx - 4} ${cy - 8} ${cx - 25} ${cy - 2} Z" fill="${c}" stroke="${OUT}" stroke-width="1.6"/><path d="M${cx - 8} ${cy - 25} Q${cx + 4} ${cy - 28} ${cx + 14} ${cy - 22}" stroke="${hl}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
@@ -92,6 +119,22 @@ function accessoryFront(acc: string, cx: number, cy: number, hair: string) {
       return `<path d="M${cx - 20} ${cy + 6} Q${cx - 20} ${cy + 28} ${cx} ${cy + 30} Q${cx + 20} ${cy + 28} ${cx + 20} ${cy + 6} Q${cx + 12} ${cy + 18} ${cx} ${cy + 18} Q${cx - 12} ${cy + 18} ${cx - 20} ${cy + 6} Z" fill="${hair}" stroke="${OUT}" stroke-width="1.4"/>`;
     case 'moustache':
       return `<path d="M${cx - 10} ${cy + 15} Q${cx - 4} ${cy + 10} ${cx} ${cy + 13} Q${cx + 4} ${cy + 10} ${cx + 10} ${cy + 15} Q${cx} ${cy + 17} ${cx - 10} ${cy + 15} Z" fill="${hair}" stroke="${OUT}" stroke-width="1.2"/>`;
+    case 'chapeau':
+      return `<ellipse cx="${cx}" cy="${cy - 14}" rx="38" ry="8" fill="#a0522d" stroke="${OUT}" stroke-width="1.6"/><path d="M${cx - 20} ${cy - 14} Q${cx - 20} ${cy - 40} ${cx} ${cy - 40} Q${cx + 20} ${cy - 40} ${cx + 20} ${cy - 14} Z" fill="#a0522d" stroke="${OUT}" stroke-width="1.6"/><rect x="${cx - 20}" y="${cy - 20}" width="40" height="5" fill="#2b2d42"/>`;
+    case 'couronne':
+      return `<path d="M${cx - 18} ${cy - 22} L${cx - 18} ${cy - 40} L${cx - 9} ${cy - 30} L${cx} ${cy - 44} L${cx + 9} ${cy - 30} L${cx + 18} ${cy - 40} L${cx + 18} ${cy - 22} Z" fill="#ffd166" stroke="${OUT}" stroke-width="1.6"/><circle cx="${cx}" cy="${cy - 28}" r="3" fill="#e63946"/>`;
+    case 'echarpe':
+      return `<path d="M${cx - 18} ${cy + 22} Q${cx} ${cy + 32} ${cx + 18} ${cy + 22} L${cx + 18} ${cy + 30} Q${cx} ${cy + 40} ${cx - 18} ${cy + 30} Z" fill="#e63946" stroke="${OUT}" stroke-width="1.4"/><rect x="${cx + 6}" y="${cy + 30}" width="8" height="20" rx="2" fill="#e63946" stroke="${OUT}" stroke-width="1.4"/>`;
+    case 'collier':
+      return `<path d="M${cx - 12} ${cy + 26} Q${cx} ${cy + 36} ${cx + 12} ${cy + 26}" stroke="#ffd166" stroke-width="2.2" fill="none"/><circle cx="${cx}" cy="${cy + 34}" r="3" fill="#7fc8f8" stroke="${OUT}" stroke-width="1"/>`;
+    case 'bandana':
+      return `<path d="M${cx - 26} ${cy - 10} Q${cx} ${cy - 22} ${cx + 26} ${cy - 10} L${cx + 25} ${cy - 4} Q${cx} ${cy - 15} ${cx - 25} ${cy - 4} Z" fill="#e63946" stroke="${OUT}" stroke-width="1.4"/><circle cx="${cx - 8}" cy="${cy - 12}" r="1.5" fill="#fff"/><circle cx="${cx + 8}" cy="${cy - 12}" r="1.5" fill="#fff"/>`;
+    case 'casque':
+      return `<path d="M${cx - 27} ${cy + 4} Q${cx - 30} ${cy - 34} ${cx} ${cy - 34} Q${cx + 30} ${cy - 34} ${cx + 27} ${cy + 4}" stroke="#2b2d42" stroke-width="4" fill="none"/><rect x="${cx - 32}" y="${cy - 2}" width="9" height="14" rx="4" fill="#ef476f" stroke="${OUT}" stroke-width="1.4"/><rect x="${cx + 23}" y="${cy - 2}" width="9" height="14" rx="4" fill="#ef476f" stroke="${OUT}" stroke-width="1.4"/>`;
+    case 'rousseur':
+      return `<g fill="#b5651d" opacity=".55">${[[-16, 9], [-12, 12], [-19, 13], [16, 9], [12, 12], [19, 13], [-3, 8], [3, 8]].map(([dx, dy]) => `<circle cx="${cx + dx}" cy="${cy + dy}" r="1.2"/>`).join('')}</g>`;
+    case 'monocle':
+      return `<circle cx="${cx + 9}" cy="${cy + 4}" r="7" fill="rgba(200,230,255,.3)" stroke="#d4af37" stroke-width="2"/><path d="M${cx + 15} ${cy + 8} Q${cx + 22} ${cy + 20} ${cx + 16} ${cy + 30}" stroke="#d4af37" stroke-width="1.2" fill="none"/>`;
     case 'boucles':
       return `<circle cx="${cx - 24}" cy="${cy + 12}" r="3" fill="#ffd166" stroke="${OUT}" stroke-width="1"/><circle cx="${cx + 24}" cy="${cy + 12}" r="3" fill="#ffd166" stroke="${OUT}" stroke-width="1"/>`;
     default:
@@ -113,19 +156,21 @@ export function avatarSVG(a: Appearance, o: AvatarOpts = {}): string {
   const W = a.weight;
   const H = a.height;
   // proportions selon l'âge
-  const headR = stage === 'enfant' ? 27 : stage === 'ado' ? 25 : 24;
-  const torsoH = (stage === 'enfant' ? 26 : stage === 'ado' ? 32 : 36) * H;
-  const legH = (stage === 'enfant' ? 26 : stage === 'ado' ? 36 : 40) * H;
-  const torsoW = (stage === 'enfant' ? 26 : 30) * W;
+  const kid = stage === 'enfant' || stage === 'bebe';
+  const headR = stage === 'bebe' ? 30 : kid ? 27 : stage === 'ado' ? 25 : 24;
+  const torsoH = (stage === 'bebe' ? 22 : kid ? 26 : stage === 'ado' ? 32 : 36) * H;
+  const legH = (stage === 'bebe' ? 16 : kid ? 26 : stage === 'ado' ? 36 : 40) * H;
+  const torsoW = (kid ? 26 : 30) * W;
   const cx = 50;
   const ground = 164;
   const sitDrop = pose === 'sit' ? legH * 0.55 : 0;
   const hipY = ground - 6 - legH + sitDrop;
   const shoulderY = hipY - torsoH;
   const headCy = shoulderY - headR + 4 + (stage === 'senior' ? 2 : 0);
-  const legW = 9 * Math.sqrt(W);
+  const legW = 9 * Math.sqrt(W) * (a.bottom === 'legging' || a.bottom === 'slim' ? 0.85 : a.bottom === 'cargo' ? 1.1 : 1);
   const robe = a.top === 'robe';
   const showLegsSkin = a.bottom === 'short' || a.bottom === 'jupe' || robe;
+  const legScale = a.bottom === 'legging' || a.bottom === 'slim' ? 0.82 : a.bottom === 'cargo' ? 1.12 : 1;
 
   // jambes
   let legAngleL = 0;
@@ -150,8 +195,11 @@ export function avatarSVG(a: Appearance, o: AvatarOpts = {}): string {
     const upperCol = a.bottom === 'short' ? bot : showLegsSkin ? skin : side < 0 ? bot : botD;
     const lowerCol = showLegsSkin ? skin : side < 0 ? bot : botD;
     const short = a.bottom === 'short' ? legH * 0.4 : 0;
+    const pc = a.bottom === 'pantacourt' ? `<rect x="${x - legW / 2}" y="${hipY + legH * 0.68}" width="${legW}" height="${legH * 0.28}" rx="3" fill="${skin}" stroke="${OUT}" stroke-width="1.4"/>` : '';
+    const cargo = a.bottom === 'cargo' ? `<rect x="${x - legW / 2 + 1}" y="${hipY + legH * 0.38}" width="${legW - 2}" height="${legH * 0.18}" rx="2" fill="${botD}" stroke="${OUT}" stroke-width="1"/>` : '';
     return `<g transform="rotate(${angle} ${x} ${hipY})">
       <rect x="${x - legW / 2}" y="${hipY - 2}" width="${legW}" height="${legH}" rx="${legW / 2.2}" fill="${lowerCol}" stroke="${OUT}" stroke-width="1.6"/>
+      ${pc}${cargo}
       ${short ? `<rect x="${x - legW / 2 - 1}" y="${hipY - 2}" width="${legW + 2}" height="${short}" rx="3" fill="${upperCol}" stroke="${OUT}" stroke-width="1.6"/>` : ''}
       <path d="M${x - legW / 2 - 2} ${hipY + legH - 3} Q${x - legW / 2 - 2} ${hipY + legH + 5} ${x + legW / 2 + 5} ${hipY + legH + 4} Q${x + legW / 2 + 4} ${hipY + legH - 4} ${x + legW / 2} ${hipY + legH - 4} Z" fill="${a.shoesColor}" stroke="${OUT}" stroke-width="1.6"/>
     </g>`;
@@ -172,7 +220,7 @@ export function avatarSVG(a: Appearance, o: AvatarOpts = {}): string {
     case 'sit': aL = -30; aR = 30; break;
     case 'sad': aL = 4; aR = -4; break;
   }
-  const longSleeve = ['chemise', 'pull', 'veste', 'sweat', 'costume'].includes(a.top);
+  const longSleeve = ['chemise', 'pull', 'veste', 'sweat', 'costume', 'mariniere', 'kimono', 'doudoune', 'carreaux'].includes(a.top);
   const sleeveless = a.top === 'debardeur';
   const armPath = (side: number, angle: number) => {
     const sx = cx + side * (torsoW / 2 - 1);
@@ -194,6 +242,7 @@ export function avatarSVG(a: Appearance, o: AvatarOpts = {}): string {
     ? `<path d="M${cx - torsoW / 2} ${tTop + 4} Q${cx} ${tTop - 3} ${cx + torsoW / 2} ${tTop + 4} L${cx + torsoW / 2 + 9} ${tBot + robeLen} Q${cx} ${tBot + robeLen + 5} ${cx - torsoW / 2 - 9} ${tBot + robeLen} Z" fill="${top}" stroke="${OUT}" stroke-width="1.8"/><path d="M${cx + 4} ${tTop + 6} L${cx + torsoW / 2 + 8} ${tBot + robeLen}" stroke="${topD}" stroke-width="6" opacity=".6"/>`
     : `<path d="M${cx - torsoW / 2} ${tTop + 4} Q${cx} ${tTop - 3} ${cx + torsoW / 2} ${tTop + 4} L${cx + torsoW / 2 + 1} ${tBot} Q${cx} ${tBot + 3} ${cx - torsoW / 2 - 1} ${tBot} Z" fill="${top}" stroke="${OUT}" stroke-width="1.8"/>
        <path d="M${cx + torsoW / 2 - 7} ${tTop + 4} L${cx + torsoW / 2 + 1} ${tBot}" stroke="${topD}" stroke-width="7" opacity=".55"/>
+       ${a.bottom === 'jupe-longue' ? `<path d="M${cx - torsoW / 2 - 1} ${tBot - 4} L${cx + torsoW / 2 + 1} ${tBot - 4} L${cx + torsoW / 2 + 10} ${tBot + legH * 0.92} Q${cx} ${tBot + legH * 0.98} ${cx - torsoW / 2 - 10} ${tBot + legH * 0.92} Z" fill="${bot}" stroke="${OUT}" stroke-width="1.6"/>` : ''}
        ${a.bottom === 'jupe' ? `<path d="M${cx - torsoW / 2 - 1} ${tBot - 4} L${cx + torsoW / 2 + 1} ${tBot - 4} L${cx + torsoW / 2 + 8} ${tBot + legH * 0.38} Q${cx} ${tBot + legH * 0.42} ${cx - torsoW / 2 - 8} ${tBot + legH * 0.38} Z" fill="${bot}" stroke="${OUT}" stroke-width="1.6"/>` : `<rect x="${cx - torsoW / 2 - 1}" y="${tBot - 5}" width="${torsoW + 2}" height="7" rx="2" fill="${a.bottom === 'short' ? bot : botD}" stroke="${OUT}" stroke-width="1.4"/>`}`;
   const details: string[] = [];
   if (a.top === 'chemise' || a.top === 'costume') {
@@ -204,6 +253,14 @@ export function avatarSVG(a: Appearance, o: AvatarOpts = {}): string {
   if (a.top === 'sweat') details.push(`<path d="M${cx - 12} ${tTop + 2} Q${cx} ${tTop + 14} ${cx + 12} ${tTop + 2}" fill="none" stroke="${topD}" stroke-width="3"/><rect x="${cx - 9}" y="${tBot - 18}" width="18" height="8" rx="3" fill="${topD}" opacity=".6"/>`);
   if (a.top === 'veste') details.push(`<path d="M${cx} ${tTop + 4} L${cx} ${tBot - 4}" stroke="${OUT}" stroke-width="1.4"/><circle cx="${cx + 3}" cy="${tTop + 14}" r="1.6" fill="${OUT}"/><circle cx="${cx + 3}" cy="${tTop + 24}" r="1.6" fill="${OUT}"/>`);
   if (a.top === 'tshirt' || a.top === 'debardeur') details.push(`<path d="M${cx - 7} ${tTop + 1} Q${cx} ${tTop + 8} ${cx + 7} ${tTop + 1}" fill="${skin}" stroke="${OUT}" stroke-width="1.3"/>`);
+  if (a.top === 'polo') details.push(`<path d="M${cx - 8} ${tTop + 1} L${cx - 2} ${tTop + 8} L${cx - 9} ${tTop + 7} Z M${cx + 8} ${tTop + 1} L${cx + 2} ${tTop + 8} L${cx + 9} ${tTop + 7} Z" fill="${topD}" stroke="${OUT}" stroke-width="1"/><circle cx="${cx}" cy="${tTop + 12}" r="1.4" fill="${OUT}"/><circle cx="${cx}" cy="${tTop + 17}" r="1.4" fill="${OUT}"/>`);
+  if (a.top === 'mariniere') for (let i = 0; i < 5; i++) details.push(`<rect x="${cx - torsoW / 2 + 1}" y="${tTop + 6 + i * 6}" width="${torsoW - 2}" height="2.6" fill="#1d3557" opacity=".85"/>`);
+  if (a.top === 'hawaienne') details.push(`<g fill="#fff" opacity=".85">${[[-8, 10], [6, 14], [-4, 22], [9, 26], [-10, 28]].map(([dx, dy]) => `<circle cx="${cx + dx}" cy="${tTop + dy}" r="2.6"/>`).join('')}</g><path d="M${cx - 7} ${tTop + 1} L${cx} ${tTop + 10} L${cx + 7} ${tTop + 1}" fill="${topD}" stroke="${OUT}" stroke-width="1.2"/>`);
+  if (a.top === 'salopette') details.push(`<rect x="${cx - torsoW / 2 + 4}" y="${tTop + 12}" width="${torsoW - 8}" height="${tBot - tTop - 12}" rx="2" fill="${bot}" stroke="${OUT}" stroke-width="1.4"/><path d="M${cx - torsoW / 2 + 5} ${tTop + 13} L${cx - torsoW / 2 + 7} ${tTop + 2} M${cx + torsoW / 2 - 5} ${tTop + 13} L${cx + torsoW / 2 - 7} ${tTop + 2}" stroke="${bot}" stroke-width="3.5"/><circle cx="${cx - torsoW / 2 + 7}" cy="${tTop + 14}" r="1.6" fill="#ffd166"/><circle cx="${cx + torsoW / 2 - 7}" cy="${tTop + 14}" r="1.6" fill="#ffd166"/>`);
+  if (a.top === 'kimono') details.push(`<path d="M${cx - 9} ${tTop + 1} L${cx + 6} ${tTop + 22}" stroke="${topD}" stroke-width="3"/><rect x="${cx - torsoW / 2}" y="${tTop + 20}" width="${torsoW}" height="6" fill="#c1121f" stroke="${OUT}" stroke-width="1"/>`);
+  if (a.top === 'doudoune') details.push(`${[8, 16, 24].map((dy) => `<path d="M${cx - torsoW / 2 + 1} ${tTop + dy} Q${cx} ${tTop + dy + 3} ${cx + torsoW / 2 - 1} ${tTop + dy}" stroke="${topD}" stroke-width="2" fill="none"/>`).join('')}<rect x="${cx - 9}" y="${tTop - 2}" width="18" height="6" rx="3" fill="${topD}" stroke="${OUT}" stroke-width="1"/>`);
+  if (a.top === 'blouse') details.push(`<path d="M${cx - 11} ${tTop + 1} Q${cx - 6} ${tTop + 7} ${cx} ${tTop + 3} Q${cx + 6} ${tTop + 7} ${cx + 11} ${tTop + 1}" fill="#fff" stroke="${OUT}" stroke-width="1.2"/>`);
+  if (a.top === 'carreaux') details.push(`<g stroke="${topD}" stroke-width="2" opacity=".8">${[6, 13, 20, 27].map((dy) => `<path d="M${cx - torsoW / 2 + 1} ${tTop + dy} L${cx + torsoW / 2 - 1} ${tTop + dy}"/>`).join('')}${[-8, 0, 8].map((dx) => `<path d="M${cx + dx} ${tTop + 3} L${cx + dx} ${tBot - 4}"/>`).join('')}</g>`);
   if (a.top === 'pull') details.push(`<path d="M${cx - torsoW / 2 + 2} ${tTop + 14} L${cx + torsoW / 2 - 2} ${tTop + 14} M${cx - torsoW / 2 + 2} ${tTop + 20} L${cx + torsoW / 2 - 2} ${tTop + 20}" stroke="${topD}" stroke-width="2" opacity=".7"/>`);
 
   // tête
@@ -243,6 +300,24 @@ export function avatarSVG(a: Appearance, o: AvatarOpts = {}): string {
   const backArm = armPath(1, aR);
   const frontArm = armPath(-1, aL);
   const legs = legPath(1, legAngleR) + legPath(-1, legAngleL);
+  if (o.back) {
+    // vue de dos : pas de visage, chevelure par-dessus
+    const bald = a.hairStyle === 'chauve' || a.hairStyle === 'rase';
+    const cap = bald ? (a.hairStyle === 'rase' ? `<ellipse cx="${hcx}" cy="${hcy - 2}" rx="${headR - 1}" ry="${headR * 0.92}" fill="${hairC}" fill-opacity=".55"/>` : '')
+      : `<path d="M${hcx - headR - 1} ${hcy + 6} Q${hcx - headR - 3} ${hcy - headR - 6} ${hcx} ${hcy - headR - 5} Q${hcx + headR + 3} ${hcy - headR - 6} ${hcx + headR + 1} ${hcy + 6} Q${hcx} ${hcy + 14} ${hcx - headR - 1} ${hcy + 6} Z" fill="${hairC}" stroke="${OUT}" stroke-width="1.6"/>`;
+    const backHead = `<ellipse cx="${hcx - headR + 1}" cy="${hcy + 5}" rx="4.5" ry="6" fill="${skin}" stroke="${OUT}" stroke-width="1.6"/><ellipse cx="${hcx + headR - 1}" cy="${hcy + 5}" rx="4.5" ry="6" fill="${skin}" stroke="${OUT}" stroke-width="1.6"/><ellipse cx="${hcx}" cy="${hcy}" rx="${headR}" ry="${headR * 1.02}" fill="${skin}" stroke="${OUT}" stroke-width="1.8"/>`;
+    const accBack = ['casquette', 'bonnet', 'noeud'].includes(a.accessory) ? accessoryFront(a.accessory, hcx, hcy, hairC) : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 170">
+    ${frontArm}
+    ${legs}
+    ${torso}
+    ${neck}
+    ${backArm}
+    ${backHead}${cap}
+    ${hairBack(a.hairStyle, hairC, hcx, hcy)}
+    ${accBack}
+  </svg>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 170">
     ${hairBack(a.hairStyle, hairC, hcx, hcy)}
     ${backArm}
@@ -259,11 +334,11 @@ export function avatarSVG(a: Appearance, o: AvatarOpts = {}): string {
 /** portrait rond (tête et épaules) */
 export function portraitSVG(a: Appearance, stage: AgeStage = 'adulte', mood = 70): string {
   const full = avatarSVG(a, { stage, mood });
-  const headR = stage === 'enfant' ? 27 : stage === 'ado' ? 25 : 24;
+  const headR = stage === 'bebe' ? 30 : stage === 'enfant' ? 27 : stage === 'ado' ? 25 : 24;
   // recentrer sur la tête
   const H = a.height;
-  const legH = (stage === 'enfant' ? 26 : stage === 'ado' ? 36 : 40) * H;
-  const torsoH = (stage === 'enfant' ? 26 : stage === 'ado' ? 32 : 36) * H;
+  const legH = (stage === 'bebe' ? 16 : stage === 'enfant' ? 26 : stage === 'ado' ? 36 : 40) * H;
+  const torsoH = (stage === 'bebe' ? 22 : stage === 'enfant' ? 26 : stage === 'ado' ? 32 : 36) * H;
   const hipY = 164 - 6 - legH;
   const headCy = hipY - torsoH - headR + 4;
   const vb = `${50 - 36} ${headCy - 40} 72 72`;

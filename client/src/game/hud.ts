@@ -3,7 +3,7 @@ import { h, svgEl, bar } from '../ui/dom';
 import { portraitSVG } from '../ui/avatar';
 import {
   fmtTime, fmtMoney, WEEKDAYS, weekday, moodOf, NEEDS, actionIcon, actionLabel, cancelAction, LEVEL_LABELS,
-  MIN_LEVEL, MAX_LEVEL, ACTIONS,
+  MIN_LEVEL, MAX_LEVEL, ACTIONS, env, WEATHER_LABELS, SEASONS,
 } from '@sams/shared';
 import type { Game } from './game';
 import { SPEEDS } from './game';
@@ -94,7 +94,7 @@ export function createHud(game: Game): Hud {
         h('button', { class: `portrait ${s.id === game.state.selectedSim ? 'on' : ''} ${s.away ? 'away' : ''}`, 'aria-label': s.firstName, onclick: () => game.select(s.id), 'data-sim': s.id },
           svgEl(portraitSVG(s.appearance, s.stage, mood)),
           h('span', { class: 'moodring', style: `background:${c}` }),
-          s.away ? h('span', { class: 'tag' }, s.away.reason === 'travail' ? 'Travail' : s.away.reason === 'ecole' ? 'École' : 'Sorti') : '',
+          s.away ? h('span', { class: 'tag' }, s.away.reason === 'travail' ? 'Travail' : s.away.reason === 'ecole' ? 'École' : s.away.reason === 'sortie' ? 'En ville' : 'Sorti') : '',
         ),
       );
     }
@@ -126,10 +126,17 @@ export function createHud(game: Game): Hud {
     const s = game.selected;
     needs.style.display = s && game.mode === 'vie' ? '' : 'none';
     if (!s) return;
+    if (s.stage === 'bebe') {
+      needs.innerHTML = '';
+      needs.append(h('div', { class: 'mood' }, `${s.firstName} · bébé`));
+      for (const n of NEEDS.filter((x) => ['faim', 'hygiene', 'energie', 'social'].includes(x.id))) needs.append(h('div', { class: 'nb' }, h('span', {}, n.icon), bar(s.needs[n.id])));
+      return;
+    }
     const mood = moodOf(game.state, s);
     needs.innerHTML = '';
     const word = mood > 75 ? 'Radieux' : mood > 60 ? 'Content' : mood > 40 ? 'Ça va' : mood > 25 ? 'Morose' : 'Malheureux';
     needs.append(h('div', { class: 'mood' }, `${s.firstName} · ${word}`));
+    if (s.wishes?.length) needs.append(h('div', { style: 'text-align:center;font-size:16px;letter-spacing:4px', title: 'Souhaits' }, s.wishes.map((w) => w.icon).join('')));
     if (s.away) {
       needs.append(h('div', { class: 'muted', style: 'font-size:13px;text-align:center' }, s.away.reason === 'travail' ? `Au travail jusqu’à ${fmtTime(s.away.until % 1440)}` : s.away.reason === 'ecole' ? 'À l’école' : 'En sortie'));
       return;
@@ -142,7 +149,8 @@ export function createHud(game: Game): Hud {
     money.textContent = fmtMoney(hh.money);
     money.classList.toggle('neg', hh.money < 0);
     clockB.textContent = fmtTime(game.state.time.minute);
-    clockS.textContent = `${WEEKDAYS[weekday(game.state.time.day)]} · jour ${game.state.time.day + 1}`;
+    const e = env(game.state);
+    clockS.textContent = `${WEEKDAYS[weekday(game.state.time.day)].slice(0, 3)}. j${game.state.time.day + 1} · ${SEASONS[e.season].icon}${WEATHER_LABELS[e.weather].icon} ${e.temp}°`;
     if (game.state.households.length > 1) {
       famSwitch.style.display = '';
       famSwitch.textContent = `🏢 ${hh.name}`;

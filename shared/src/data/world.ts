@@ -50,6 +50,7 @@ export const SKILLS: { id: SkillKey; label: string; icon: string }[] = [
   { id: 'sport', label: 'Sport', icon: '💪' },
   { id: 'sculpture', label: 'Sculpture', icon: '🗿' },
   { id: 'jonglage', label: 'Jonglage', icon: '🤹' },
+  { id: 'jardinage', label: 'Jardinage', icon: '🌱' },
 ];
 
 export const NEEDS: { id: 'faim' | 'soif' | 'energie' | 'hygiene' | 'distraction' | 'social'; label: string; icon: string }[] = [

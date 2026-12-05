@@ -5,13 +5,13 @@
 - Plan de Balouville : 10 terrains de maison et 2 immeubles
 - Création de famille : nombre de membres libre, apparence complète, vêtements, goûts
 - Mode construction : outil Pièce, murs, portes, fenêtres, porte de garage, arches, sols, peinture, annulation
-- Mode achat : environ 70 objets dans 12 catégories, couleurs, rotation, déplacement, revente
+- Mode achat : couleurs, rotation, déplacement, revente
 - Mode vie : 6 besoins, humeur, roue d'actions, file d'actions, libre arbitre, jour et nuit, sommeil
 - Kit de camping de départ, garde-manger, repas facturés quand il n'y a plus de provisions
-- 12 carrières × 5 niveaux, promotions, 10 compétences, vente des œuvres
+- 12 carrières × 5 niveaux, promotions, compétences, vente des œuvres
 - Avance rapide quand toute la famille dort ou travaille
 - Sauvegarde PostgreSQL (automatique + copie de secours locale), détection de conflit entre appareils
-- Déploiement Docker + GitHub Actions, tests unitaires, API et de bout en bout sur mobile
+- Déploiement automatique sur zedtk.com/sams, tests unitaires, API et de bout en bout sur mobile
 
 ## ✅ Version 2 : la vie de quartier (terminée)
 - Sous-sol, étages et grenier reliés par escalier
@@ -22,36 +22,50 @@
 - BalouMarché : courses sur place ou livraison, plat préféré
 - Animaux (chien, chat, lapin), que les sims nourrissent d'eux-mêmes
 - Catalogue débloqué en 5 paliers, voiture d'occasion puis bolide
-- Garde-robe : changer de tenue et de coiffure en jeu
-- Son entièrement synthétisé : effets, voix « simlish », musique générative, ambiance jour et nuit
-- Performances : A* sur tas binaire, carte d'occupation mise en cache, sol pré-rendu, 50 images/s sur mobile
+- Garde-robe en jeu
+- Son entièrement synthétisé : effets, voix « simlish », musique générative, ambiance
 
-## 🔜 Version 3 : le temps qui passe
-- [ ] Anniversaires et vieillissement (enfant → ado → adulte → senior), avec gâteau
-- [ ] Naissances et adoption d'enfants ; arbre généalogique
-- [ ] Devoirs et notes scolaires qui influencent l'avenir
-- [ ] Souhaits et peurs (objectifs à court terme qui donnent des points de bonheur)
-- [ ] Traits de caractère choisis à la création (sportif, gourmand, timide…)
-- [ ] Récompenses de carrière (objets exclusifs)
-- [ ] Factures détaillées et possibilité de faire un prêt
+## ✅ Version 2.5 : finitions (terminée le 5 décembre)
+- **Animations** : déplacements en 8 directions, personnages vus de dos, assis dans le sens des chaises et canapés, assis à table pour manger, écrire ou faire ses devoirs
+- **Performances** : grille de navigation numérique mise en cache et A* sur tableaux typés (simulation 2,8× plus rapide), 15 images/s quand rien ne bouge
+- **Boutique doublée** : 161 objets (contre 76), dont 12 récompenses de carrière
+- **Personnalisation** : 22 coiffures, 16 hauts, 10 bas, 16 accessoires, 12 teintes de peau, 10 couleurs d'yeux, 18 couleurs de cheveux, 28 couleurs de vêtements, plus une couleur libre partout
+- **Corrections** : objets de départ toujours accessibles, libre arbitre qui ne reste plus bloqué devant un objet inaccessible
 
-## 🔭 Version 4 : la ville vivante
-- [ ] Lieux publics à visiter : parc, café, salle de sport, cinéma (nouveaux terrains « communautaires »)
-- [ ] Voisins qui ont leur propre vie (simulation légère des autres familles de la ville)
-- [ ] Événements : fête de quartier, anniversaire de Balouville, météo et saisons (neige, pluie)
-- [ ] Jardinage : potager, récolte, vente au marché
-- [ ] Toits automatiques et plus de styles d'architecture (murs arrondis, terrasses, piscines à débordement)
+## ✅ Version 3 : le temps qui passe (terminée)
+- [x] Anniversaires et vieillissement (bébé → enfant → ado → adulte → senior), réglables (activés ou non, durée d'une année)
+- [x] Naissances (couples) et adoption d'enfants ; soins des bébés (biberon, couche, câlins)
+- [x] École : devoirs, moyenne sur 20, bulletin chaque vendredi, aide aux devoirs, bourse d'excellence
+- [x] Souhaits (3 par sim, renouvelés chaque matin) et peurs, points de bonheur
+- [x] Récompenses de vie à acheter avec les points de bonheur (élixir, talent, endurance…)
+- [x] 20 traits de caractère choisis à la création (3 maximum, avec incompatibilités)
+- [x] Récompenses de carrière : un objet exclusif au 3e niveau de chaque carrière
+- [x] Banque : prêt avec remboursement quotidien ; huissier après 3 jours à découvert
+- [x] Retraite des seniors avec pension
+- [ ] Arbre généalogique *(reporté en version 5)*
 
-## 🌐 Version 5 : social et multijoueur
+## ✅ Version 4 : la ville vivante (terminée)
+- [x] 8 lieux publics à visiter : parc, café, salle de sport, cinéma, musée, médiathèque, plage, club (horaires, prix, rencontres)
+- [x] Voisins qui ont leur propre vie : emplois, couples, animaux, emménagements, relatés dans la Gazette quotidienne
+- [x] Saisons (7 jours chacune), météo quotidienne (soleil, nuages, pluie, orage, neige, canicule) avec effets sur l'humeur, la soif, la plage et le potager
+- [x] Rendu saisonnier : herbe et feuillage qui changent, neige, pluie et orage animés
+- [x] Événements : fête de quartier un samedi sur deux, anniversaire de Balouville, fêtes de fin d'année
+- [x] Jardinage : potager (planter, arroser, désherber, récolter selon la saison), composteur, compétence Jardinage
+- [x] Toits automatiques (vue extérieure), baies vitrées, murets, 5 styles de murs (enduit, brique, pierre, bois, faïence), 16 revêtements de sol
+- [ ] Lieux publics visitables en 3D (terrains communautaires) *(les sorties se font pour l'instant hors écran)*
+
+## 🔜 Version 5 : social et multijoueur
 - [ ] Visiter le terrain d'un ami (lecture seule) avec son pseudo
 - [ ] Partage de maisons et de familles (galerie)
+- [ ] Arbre généalogique et albums photo
 - [ ] Défis hebdomadaires
 - [ ] Application installable (PWA) avec mode hors ligne et synchronisation
 - [ ] Notifications : « Votre sim rentre du travail »
 
-## 🎨 Améliorations continues
+## 🎨 Améliorations continues (voir AUDIT.md)
+- [ ] Découper `life.ts` (1 400 lignes) en modules (besoins, actions, travail, social)
+- [ ] Rejouer le libre arbitre sur une semaine en test automatique et équilibrer l'économie
 - [ ] Graphismes dessinés à la main (remplacement progressif du rendu procédural)
-- [ ] Animations plus riches (marche en diagonale, s'asseoir sur les chaises orientées)
-- [ ] Mode daltonien et réglage de la taille du texte
-- [ ] Traductions (anglais, espagnol)
-- [ ] Tableau de bord d'administration (nombre de joueurs, sauvegardes)
+- [ ] Toits à plusieurs pans pour les formes en L, escaliers droits sur deux cases
+- [ ] Mode daltonien, taille du texte, traductions
+- [ ] En-têtes de sécurité (CSP) et tableau de bord d'administration

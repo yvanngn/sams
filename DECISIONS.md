@@ -27,3 +27,16 @@ Le cahier des charges laissait certains points ouverts : voici les choix faits, 
 - Les graphismes sont procéduraux (pas de sprites dessinés à la main) : on peut les remplacer plus tard.
 - Son entièrement synthétisé (Web Audio) : aucun fichier audio, réglable dans le menu.
 - Le libre arbitre est volontairement simple.
+
+## Session du 5 décembre (après-midi) : versions 2.5, 3 et 4
+- **Navigation** : grille numérique (tableaux typés) mise en cache et invalidée par `markDirty()` à chaque modification de la maison ; A* en 8 directions (pas de coin de mur coupé en diagonale).
+- **Orientation** : face/dos et gauche/droite calculés sur les axes de l'écran ; sièges orientés selon la rotation de l'objet ; une chaise voisine d'une table est utilisée automatiquement pour manger, écrire ou faire ses devoirs.
+- **Libre arbitre** : un objet inaccessible est évité pendant 3 h, ce qui empêchait auparavant certaines familles de manger. Le kit de départ est placé pour rester accessible.
+- **Âges** : 1 an de sim = 5 jours par défaut (réglable de 3 à 10, ou désactivé). Nouveau stade « bébé » (0-4 ans) : immobile, il dépend des adultes. Pas de décès (jeu tout public) : les seniors restent seniors.
+- **Naissances** : action « Avoir un bébé » pour un couple adulte du même foyer (amour ≥ 80), naissance 3 jours plus tard, sans détail biologique.
+- **Saisons** : 7 jours chacune, une année de calendrier = 28 jours.
+- **Sorties** : les lieux publics se visitent hors écran (absence de 2 à 3 h, effets au retour). Des terrains communautaires en 3D sont prévus plus tard.
+- **Voisins simulés** : une vie légère (emploi, couple, animaux, emménagements) racontée dans la Gazette, sans simulation complète des autres foyers.
+- **Banque** : intérêts de 10 %, remboursement en 30 jours, plafond = 2 000 § + 50 % des gains totaux ; huissier après 3 jours à découvert.
+- **Récompenses de carrière** : un objet par carrière, débloqué au 3e niveau (palier « 99 » du catalogue, prix 0).
+- **Toits** : vue extérieure à activer dans le menu (sinon on ne verrait pas l'intérieur) ; un toit à quatre pans par bloc de pièces.

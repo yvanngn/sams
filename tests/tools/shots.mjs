@@ -113,6 +113,56 @@ if (scenario === 'etage') {
   await shot('22-etage-vie');
   console.log(await p.evaluate(() => JSON.stringify(window.__game.selected.pos)));
 }
+if (scenario === 'assis') {
+  await p.evaluate(() => {
+    const g = window.__game; const st = g.state; const hh = g.household.id;
+    const add = (type, x, y, rot) => st.objects.push({ id: 'z' + type + x + y, type, x, y, l: 0, rot, householdId: hh, color: undefined });
+    add('table-cuisine', 2, 2, 0); add('chaise', 2, 3, 2); add('chaise', 3, 3, 2); add('chaise', 2, 1, 0);
+    add('canape', 6, 1, 0); add('tv', 6, 4, 0);
+    g.world.structureDirty = true;
+    const [a, b] = st.sims;
+    a.needs.faim = 20; b.needs.distraction = 10;
+    window.__sams_q = [a.id, b.id];
+  });
+  await p.evaluate(() => { const g = window.__game; const st = g.state; const [a, b] = st.sims; const { queueAction } = window.__samsx ?? {}; });
+  // ordres via la roue
+  const tap = async (type) => { const pos = await p.evaluate((t) => { const g = window.__game; const o = g.state.objects.find((x) => x.type === t); g.world.centerOn(o.x + 0.5, o.y + 0.5, 0, 1.2); return g.world.tileToScreen(o.x + 0.5, o.y + 0.5, 0); }, type); await p.mouse.click(pos.x, pos.y); };
+  await tap('table-cuisine'); await p.locator('.wheel .opt', { hasText: 'Manger' }).click();
+  await p.evaluate(() => { const g = window.__game; g.select(g.state.sims[1].id); });
+  await tap('tv'); await p.locator('.wheel .opt', { hasText: 'télé' }).click();
+  await p.waitForTimeout(9000);
+  await p.evaluate(() => { const g = window.__game; g.world.centerOn(4, 3, 0, 1.6); });
+  await p.waitForTimeout(500);
+  await shot('40-assis');
+  console.log(await p.evaluate(() => JSON.stringify(window.__game.state.sims.map((s) => [s.firstName, s.pos, s.dir, s.back, s.queue[0]?.def, s.queue[0]?.seatId]))));
+}
+if (scenario === 'v34') {
+  await p.click('[data-mode=construction]');
+  const drag = async (x0, y0, x1, y1) => {
+    const a = await p.evaluate(([x, y]) => window.__game.world.tileToScreen(x, y, 0), [x0, y0]);
+    const c = await p.evaluate(([x, y]) => window.__game.world.tileToScreen(x, y, 0), [x1, y1]);
+    await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(c.x, c.y, { steps: 8 }); await p.mouse.up();
+  };
+  await p.evaluate(() => window.__game.world.centerOn(5, 9, 0, 0.8));
+  await p.locator('.subbar .chip', { hasText: 'Brique' }).click();
+  await drag(3.5, 7.5, 8.5, 11.5);
+  await p.locator('[data-mode=vie]').click();
+  await p.evaluate(() => {
+    const g = window.__game; const st = g.state;
+    st.env = { season: 3, weather: 'neige', temp: -2 };
+    const h = g.household; h.money += 5000;
+    window.__sams_adopt = true;
+  });
+  await p.waitForTimeout(800);
+  await shot('50-hiver');
+  await p.evaluate(() => { const g = window.__game; g.world.roofs = true; g.world.structureDirty = true; g.state.env = { season: 2, weather: 'pluie', temp: 12 }; });
+  await p.waitForTimeout(800);
+  await shot('51-toits-pluie');
+  await p.evaluate(() => { const g = window.__game; g.world.roofs = false; g.world.structureDirty = true; g.state.env.weather = 'soleil'; });
+  await p.click('[data-panel=sim]');
+  await p.waitForTimeout(300);
+  await shot('52-fiche');
+}
 if (scenario === 'jour') {
   await p.evaluate(() => { const g = window.__game; g.speedIndex = 3; });
   await p.waitForTimeout(20000);

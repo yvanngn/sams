@@ -4,7 +4,7 @@ import { portraitSVG, petSVG, avatarSVG } from '../ui/avatar';
 import {
   NEEDS, SKILLS, CAREERS, CAREERS_BY_ID, PRODUCTS, PRODUCTS_BY_ID, PET_SPECIES, PET_NAMES, TIERS, tierForEarned,
   moodOf, absMinute, getRel, relStatus, takeJob, quitJob, buyGroceries, adoptPet, inviteNeighbor, fmtMoney, fmtTime,
-  WEEKDAYS, TOPS, BOTTOMS, ACCESSORIES, HAIR_STYLES, HAIR_COLORS, CLOTH_COLORS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
+  WEEKDAYS, TRAITS_BY_ID, FEARS, LIFE_REWARDS, PLACES, SEASONS, WEATHER_LABELS, env, settings, canGoOut, goOut, takeLoan, repayLoan, loanLimit, buyLifeReward, adoptChild, TOPS, BOTTOMS, ACCESSORIES, HAIR_STYLES, HAIR_COLORS, CLOTH_COLORS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
 } from '@sams/shared';
 import type { Game } from './game';
 import { familyEditor } from '../screens/cas';
@@ -12,7 +12,7 @@ import { sound } from '../audio';
 
 export type PanelId =
   | 'sim' | 'competences' | 'travail' | 'relations' | 'famille' | 'courrier' | 'journal'
-  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble' | 'wardrobe';
+  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble' | 'wardrobe' | 'outing' | 'bank' | 'rewards' | 'settings';
 
 let open: Sheet | null = null;
 
@@ -37,12 +37,18 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
       h('div', { class: 'row' },
         h('div', { style: 'width:84px;height:84px;border-radius:50%;overflow:hidden;background:#dff3ef;border:3px solid #fff' }, svgEl(portraitSVG(s.appearance, s.stage, mood))),
         h('div', { class: 'grow' },
-          h('div', { style: 'font-weight:900;font-size:18px' }, `${s.age} ans · ${{ enfant: 'Enfant', ado: 'Ado', adulte: 'Adulte', senior: 'Senior' }[s.stage]}`),
+          h('div', { style: 'font-weight:900;font-size:18px' }, `${s.age} ans · ${{ bebe: 'Bébé', enfant: 'Enfant', ado: 'Ado', adulte: 'Adulte', senior: 'Senior' }[s.stage]}`),
           h('div', { class: 'muted' }, `Personnalité : ${perso}`),
           h('div', { class: 'muted' }, `Aime : ${s.tastes.food}, ${s.tastes.music}, ${s.tastes.hobby}`),
           h('div', { style: 'margin-top:6px' }, h('b', {}, `Humeur ${Math.round(mood)}/100`), bar(mood)),
         ),
       ),
+      (s.traits?.length ? h('div', { class: 'chips', style: 'margin-top:10px' }, ...s.traits.map((t) => h('span', { class: 'chip', title: TRAITS_BY_ID[t]?.desc }, `${TRAITS_BY_ID[t]?.icon} ${TRAITS_BY_ID[t]?.label}`))) : ''),
+      h('div', { class: 'sectitle' }, `Souhaits · ${s.happiness ?? 0} pts de bonheur`),
+      (s.wishes?.length ? h('div', { class: 'list' }, ...s.wishes.map((w) => h('div', { class: 'item', style: 'padding:8px 12px' }, h('div', { class: 'emo' }, w.icon), h('div', { class: 'txt' }, h('b', {}, w.label), h('small', {}, `+${w.points} points`))))) : h('p', { class: 'muted' }, 'De nouveaux souhaits apparaissent chaque matin.')),
+      s.fears?.length ? h('p', { class: 'muted', style: 'font-size:13px' }, `Peur : ${s.fears.map((f) => FEARS.find((x) => x.id === f)?.label).join(', ')}`) : '',
+      s.school ? h('div', { class: 'kv' }, h('span', {}, '🎒 Moyenne scolaire'), h('b', {}, `${Math.round(s.school.grade / 5)}/20 ${s.school.homework ? '· devoirs faits ✅' : ''}`)) : '',
+      h('button', { class: 'btn small light', style: 'margin-top:8px', onclick: () => { sh.close(); openPanel(game, 'rewards', { simId: s.id }); } }, '🏆 Dépenser mes points de bonheur'),
       h('div', { class: 'sectitle' }, 'Besoins'),
       ...NEEDS.map((n) => h('div', { class: 'need-row' }, h('span', {}, n.icon), h('span', {}, n.label), bar(s.needs[n.id]), h('small', {}, String(Math.round(s.needs[n.id]))))),
       h('div', { class: 'sectitle' }, 'Ressenti'),
@@ -294,6 +300,82 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
     return sh;
   },
 
+  outing(game, ctx) {
+    const s = simById(game.state, ctx.simId ?? game.state.selectedSim);
+    const sh = sheet(game.el, '🏙️ Sortir en ville');
+    if (!s) return sh;
+    const e = env(game.state);
+    sh.body.append(h('p', { class: 'muted', style: 'margin-top:0' }, `${s.firstName} peut sortir quelques heures. Météo : ${WEATHER_LABELS[e.weather].icon} ${WEATHER_LABELS[e.weather].label}, ${e.temp} °C.`));
+    for (const p of PLACES) {
+      const why = canGoOut(game.state, s, p.id);
+      sh.body.append(h('div', { class: 'item' },
+        h('div', { class: 'emo' }, p.icon),
+        h('div', { class: 'txt' }, h('b', {}, p.label), h('small', {}, `${p.desc} ${p.hours} h · ${p.cost ? p.cost + ' §' : 'gratuit'}${why ? ' · ' + why : ''}`)),
+        h('button', { class: 'btn small', disabled: !!why, onclick: () => { const err = goOut(game.state, s.id, p.id); if (err) toast(err, 'alerte'); else { sound.play('car'); sh.close(); } } }, 'Y aller'),
+      ));
+    }
+    return sh;
+  },
+
+  bank(game) {
+    const hh = game.household;
+    const sh = sheet(game.el, '🏦 Banque de Balouville');
+    const render = () => {
+      sh.body.innerHTML = '';
+      sh.body.append(h('div', { class: 'kv' }, h('span', {}, 'Solde'), h('b', {}, fmtMoney(hh.money))));
+      if (hh.loan) {
+        sh.body.append(
+          h('div', { class: 'kv' }, h('span', {}, 'Reste à rembourser'), h('b', {}, fmtMoney(hh.loan.remaining))),
+          h('div', { class: 'kv' }, h('span', {}, 'Prélèvement quotidien'), h('b', {}, fmtMoney(hh.loan.daily))),
+          h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => { const e = repayLoan(game.state, hh.id); if (e) toast(e, 'alerte'); render(); } }, 'Tout rembourser maintenant'),
+        );
+      } else {
+        const max = loanLimit(hh);
+        sh.body.append(h('p', {}, `Empruntez jusqu’à ${fmtMoney(max)} (intérêts 10 %, remboursés en 30 jours).`));
+        for (const amt of [1000, 2500, 5000, 10000, 20000].filter((a) => a <= max)) {
+          sh.body.append(h('button', { class: 'btn light block', style: 'margin:4px 0', onclick: () => { const e = takeLoan(game.state, hh.id, amt); if (e) toast(e, 'alerte'); else sound.play('coin'); render(); } }, `Emprunter ${fmtMoney(amt)}`));
+        }
+      }
+      sh.body.append(h('p', { class: 'muted', style: 'font-size:13px' }, 'Attention : après 3 jours à découvert, l’huissier saisit votre objet le plus cher.'));
+    };
+    render();
+    return sh;
+  },
+
+  rewards(game, ctx) {
+    const s = simById(game.state, ctx.simId ?? game.state.selectedSim);
+    const sh = sheet(game.el, '🏆 Récompenses de vie');
+    if (!s) return sh;
+    const render = () => {
+      sh.body.innerHTML = '';
+      sh.body.append(h('p', { style: 'margin-top:0' }, `${s.firstName} a `, h('b', {}, `${s.happiness ?? 0} points de bonheur`), '. On en gagne en réalisant ses souhaits.'));
+      for (const r of LIFE_REWARDS) {
+        const owned = s.perks?.includes(r.id);
+        sh.body.append(h('div', { class: 'item' }, h('div', { class: 'emo' }, r.icon), h('div', { class: 'txt' }, h('b', {}, r.label), h('small', {}, `${r.desc} · ${r.cost} pts`)),
+          h('button', { class: 'btn small', disabled: owned || (s.happiness ?? 0) < r.cost, onclick: () => { const e = buyLifeReward(game.state, s.id, r.id); if (e) toast(e, 'alerte'); render(); } }, owned ? 'Acquis' : 'Obtenir')));
+      }
+    };
+    render();
+    return sh;
+  },
+
+  settings(game) {
+    const sh = sheet(game.el, '⚙️ Réglages de la partie');
+    const set = settings(game.state);
+    const render = () => {
+      sh.body.innerHTML = '';
+      sh.body.append(
+        h('div', { class: 'field' }, h('label', {}, 'Vieillissement'), h('div', { class: 'chips' },
+          h('button', { class: `chip ${set.aging ? 'on' : ''}`, onclick: () => { set.aging = true; render(); } }, 'Activé'),
+          h('button', { class: `chip ${!set.aging ? 'on' : ''}`, onclick: () => { set.aging = false; render(); } }, 'Désactivé'))),
+        h('div', { class: 'field' }, h('label', {}, 'Durée d’une année de sim'), h('div', { class: 'chips' }, ...[3, 5, 7, 10].map((d) => h('button', { class: `chip ${set.yearDays === d ? 'on' : ''}`, onclick: () => { set.yearDays = d; render(); } }, `${d} jours`)))),
+        h('p', { class: 'muted', style: 'font-size:13px' }, `Saison actuelle : ${SEASONS[env(game.state).season].icon} ${SEASONS[env(game.state).season].label}. Chaque saison dure 7 jours.`),
+      );
+    };
+    render();
+    return sh;
+  },
+
   pets(game) {
     const hh = game.household;
     const sh = sheet(game.el, '🐾 Refuge de Balouville');
@@ -312,6 +394,9 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
       );
     };
     render();
+    sh.body.append(h('div', { class: 'sectitle' }, '👶 Adopter un enfant · 1 000 §'), h('div', { class: 'row' },
+      ...[[1, 'Bébé'], [7, 'Enfant'], [14, 'Ado']].map(([age, label]) => h('button', { class: 'btn small light', onclick: () => { const e = adoptChild(game.state, hh.id, age as number); if (e) toast(e, 'alerte'); else sh.close(); } }, label as string))),
+      h('div', { class: 'sectitle' }, '🐾 Adopter un animal'));
     sh.body.append(preview, body, h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, 'Nom'), name),
       h('button', { class: 'btn block sun', onclick: () => {
         const err = adoptPet(game.state, hh.id, species.id, name.value.trim(), color, species.price);
@@ -387,6 +472,8 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
         h('button', { class: 'btn block light', onclick: () => { game.world.highWalls = !game.world.highWalls; game.world.structureDirty = true; sh.close(); } }, game.world.highWalls ? '🧱 Murs coupés' : '🧱 Murs pleins'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'journal'); } }, '📜 Journal des événements'),
         game.state.lot.kind === 'immeuble' ? h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'immeuble'); } }, '🏢 Familles de la résidence') : '',
+        h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'settings'); } }, '⚙️ Réglages (âge, saisons)'),
+        h('button', { class: 'btn block light', onclick: () => { game.world.roofs = !game.world.roofs; game.world.structureDirty = true; sh.close(); } }, game.world.roofs ? '🏠 Masquer les toits' : '🏠 Afficher les toits'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); soundPanel(game); } }, sound.settings.muted ? '🔇 Son et musique' : '🔊 Son et musique'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); help(game); } }, '❓ Aide'),
         h('button', { class: 'btn block coral', onclick: () => { sh.close(); game.quit(); } }, '🚪 Sauvegarder et quitter'),

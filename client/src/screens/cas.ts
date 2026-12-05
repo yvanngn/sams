@@ -4,10 +4,10 @@ import { api } from '../api';
 import { nav } from '../main';
 import {
   LOTS_BY_ID, SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, HAIR_STYLES, TOPS, BOTTOMS, ACCESSORIES, TASTE_OPTIONS,
-  FIRST_NAMES, LAST_NAMES, randomDraft, stageForAge, newGame, serialize, pick, type FamilyDraft, type SimDraft, type Gender,
+  FIRST_NAMES, LAST_NAMES, TRAITS, TRAITS_BY_ID, MAX_TRAITS, randomDraft, stageForAge, newGame, serialize, pick, type FamilyDraft, type SimDraft, type Gender,
 } from '@sams/shared';
 
-const TABS = ['Identité', 'Corps', 'Cheveux', 'Tenue', 'Goûts'] as const;
+const TABS = ['Identité', 'Corps', 'Cheveux', 'Tenue', 'Goûts', 'Caractère'] as const;
 type Tab = (typeof TABS)[number];
 const MAX_MEMBERS = 8;
 
@@ -93,8 +93,13 @@ export function familyEditor(el: HTMLElement, opts: FamilyEditorOpts) {
       const label = typeof o === 'string' ? o : o.label;
       return h('button', { class: `chip ${value === id ? 'on' : ''}`, onclick: () => { set(id); renderAll(); } }, label);
     }));
-  const swatches = (colors: string[], value: string, set: (c: string) => void, label: string) =>
-    h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label }, colors.map((c) => h('button', { class: `swatch ${value === c ? 'on' : ''}`, style: `background:${c}`, 'aria-label': c, onclick: () => { set(c); renderAll(); } })));
+  const swatches = (colors: string[], value: string, set: (c: string) => void, label: string) => {
+    // nuancier + couleur libre
+    const picker = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(value) ? value : '#888888', 'aria-label': `${label} : couleur libre`, class: 'swatch', style: `padding:0;border:3px solid #fff;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);${colors.includes(value) ? '' : 'box-shadow:0 0 0 3px var(--navy)'}` });
+    picker.addEventListener('input', () => { set(picker.value); renderPreview(); renderMembers(); });
+    picker.addEventListener('change', () => renderAll());
+    return h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label }, colors.map((c) => h('button', { class: `swatch ${value === c ? 'on' : ''}`, style: `background:${c}`, 'aria-label': c, onclick: () => { set(c); renderAll(); } })), picker);
+  };
   const field = (label: string, ...content: (Node | string)[]) => h('div', { class: 'field' }, h('label', {}, label), ...content);
   const slider = (min: number, max: number, step: number, value: number, set: (v: number) => void, label: string) => {
     const s = h('input', { type: 'range', class: 'slider', min, max, step, value, 'aria-label': label });
@@ -113,8 +118,8 @@ export function familyEditor(el: HTMLElement, opts: FamilyEditorOpts) {
         fn.addEventListener('input', () => { m.firstName = fn.value; renderMembers(); });
         const ln = h('input', { class: 'input', value: m.lastName, maxlength: 18, 'aria-label': 'Nom' });
         ln.addEventListener('input', () => { m.lastName = ln.value; });
-        const ageLabel = h('b', {}, `${m.age} ans (${{ enfant: 'enfant', ado: 'ado', adulte: 'adulte', senior: 'senior' }[stageForAge(m.age)]})`);
-        const age = slider(6, 90, 1, m.age, (v) => { m.age = v; ageLabel.textContent = `${v} ans (${stageForAge(v)})`; }, 'Âge');
+        const ageLabel = h('b', {}, `${m.age} ans (${{ bebe: 'bébé', enfant: 'enfant', ado: 'ado', adulte: 'adulte', senior: 'senior' }[stageForAge(m.age)]})`);
+        const age = slider(1, 90, 1, m.age, (v) => { m.age = v; ageLabel.textContent = `${v} ans (${stageForAge(v)})`; }, 'Âge');
         panel.append(
           field('Prénom', h('div', { class: 'row' }, h('div', { class: 'grow' }, fn), h('button', { class: 'btn small light', onclick: () => { m.firstName = pick(FIRST_NAMES[m.gender]); renderAll(); }, 'aria-label': 'Prénom au hasard' }, '🎲'))),
           field('Nom', ln),
@@ -147,6 +152,22 @@ export function familyEditor(el: HTMLElement, opts: FamilyEditorOpts) {
           field('Chaussures', swatches(['#2b2d42', '#ffffff', '#a0522d', '#e63946', '#111111', '#3a86ff', '#ffd166'], a.shoesColor, (c) => (a.shoesColor = c), 'Chaussures')),
         );
         break;
+      case 'Caractère': {
+        const tr = (m.traits ??= []);
+        panel.append(
+          h('p', { class: 'muted', style: 'margin-top:0' }, `Choisissez jusqu’à ${MAX_TRAITS} traits : ils changent les envies, les besoins et l’apprentissage.`),
+          h('div', { class: 'chips' }, ...TRAITS.map((t) => {
+            const on = tr.includes(t.id);
+            const clash = !on && tr.some((o) => t.not?.includes(o) || TRAITS_BY_ID[o]?.not?.includes(t.id));
+            return h('button', {
+              class: `chip ${on ? 'on' : ''}`, title: t.desc, disabled: clash || (!on && tr.length >= MAX_TRAITS),
+              onclick: () => { if (on) tr.splice(tr.indexOf(t.id), 1); else tr.push(t.id); renderAll(); },
+            }, `${t.icon} ${t.label}`);
+          })),
+          h('div', { class: 'list', style: 'margin-top:10px' }, ...tr.map((id) => h('div', { class: 'item', style: 'padding:8px 12px' }, h('div', { class: 'emo' }, TRAITS_BY_ID[id].icon), h('div', { class: 'txt' }, h('b', {}, TRAITS_BY_ID[id].label), h('small', {}, TRAITS_BY_ID[id].desc))))),
+        );
+        break;
+      }
       case 'Goûts':
         panel.append(
           h('p', { class: 'muted', style: 'margin-top:0' }, 'Les goûts influencent l’humeur : plat préféré, loisir favori qui rend plus heureux et fait progresser plus vite…'),
@@ -176,7 +197,7 @@ export function familyEditor(el: HTMLElement, opts: FamilyEditorOpts) {
   const randomize = () => {
     const m = cur();
     const d = randomDraft(fam().name, Math.random, { age: m.age, gender: m.gender });
-    Object.assign(m, { appearance: d.appearance, tastes: d.tastes, firstName: d.firstName });
+    Object.assign(m, { appearance: d.appearance, tastes: d.tastes, firstName: d.firstName, traits: d.traits });
     renderAll();
   };
   const removeMember = () => {

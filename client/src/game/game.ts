@@ -32,6 +32,8 @@ export class Game {
   private detach: (() => void)[] = [];
   hover: { x: number; y: number } | null = null;
   private wasNight: boolean | null = null;
+  private lastInput = performance.now();
+  private fullFps = 60;
 
   isNight() {
     const m = this.state.time.minute;
@@ -78,6 +80,13 @@ export class Game {
     this.build = new BuildTools(this);
     this.hud = createHud(this);
     this.detach.push(attachInput(this.world.app.canvas, this.world, () => this.inputHandler()));
+    // économie d'énergie : moins d'images par seconde quand rien ne bouge
+    const wake = () => {
+      this.lastInput = performance.now();
+      if (this.world.app.ticker.maxFPS !== this.fullFps) this.world.app.ticker.maxFPS = this.fullFps;
+    };
+    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const) this.el.addEventListener(ev, wake, { passive: true });
+    this.fullFps = matchMedia('(pointer: coarse)').matches ? 50 : 60;
     this.world.app.ticker.add((t) => this.loop(t.deltaMS / 1000));
     const vis = () => {
       if (document.visibilityState === 'hidden') this.save(true);
@@ -139,6 +148,8 @@ export class Game {
       toast('Retour à la vitesse normale');
     }
     const speed = this.mode === 'vie' ? (this.ultra ? ULTRA : SPEEDS[this.speedIndex]) : 0;
+    if (speed === 0 && performance.now() - this.lastInput > 3000 && this.world.app.ticker.maxFPS !== 15) this.world.app.ticker.maxFPS = 15;
+    else if (speed > 0 && this.world.app.ticker.maxFPS === 15) this.world.app.ticker.maxFPS = this.fullFps;
     if (speed > 0) {
       tick(this.state, dt * speed);
       this.dirty = true;

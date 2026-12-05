@@ -169,6 +169,19 @@ test.describe('Parcours du joueur', () => {
     }, visitor!), { timeout: 20_000 }).not.toBe(0);
   });
 
+  test('sortie en ville (version 4) et fiche du sim', async ({ page }) => {
+    await register(page);
+    await newGame(page, 'lilas-7', 0);
+    await evalGame(page, (g) => { g.state.time.minute = 11 * 60; }, null);
+    await tapObject(page, 'boite-lettres');
+    await wheelOption(page, 'Sortir en ville');
+    await expect(page.locator('.sheet h2', { hasText: 'Sortir en ville' })).toBeVisible({ timeout: 20_000 });
+    await page.locator('.sheet .item', { hasText: 'Parc' }).getByRole('button', { name: 'Y aller' }).click();
+    expect(await evalGame(page, (g) => g.selected.away?.reason, null)).toBe('sortie');
+    await page.locator('[data-panel=sim]').click();
+    await expect(page.locator('.sheet')).toContainText('Souhaits');
+  });
+
   test('ergonomie mobile : cibles tactiles et absence de débordement', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'mobile uniquement');
     await register(page);

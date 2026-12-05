@@ -7,6 +7,8 @@ Simulation de vie en 2D isométrique, jouable sur mobile, qui se déroule dans l
 - Meublez-la grâce à un catalogue qui s'agrandit avec vos gains.
 - Vivez : besoins, roue d'actions, emplois, compétences, relations, voisins, animaux, courses, voiture…
 - Gérez un immeuble avec plusieurs familles.
+- Faites grandir vos sims : anniversaires, bébés, école, souhaits, traits de caractère.
+- Vivez au rythme de la ville : saisons, météo, sorties, Gazette, jardinage.
 
 Stack : TypeScript, PixiJS 8, Fastify 5, Drizzle ORM, PostgreSQL.
 
@@ -14,7 +16,7 @@ En ligne : https://www.zedtk.com/sams/
 
 - `DEPLOY.md` explique comment déployer et développer en local.
 - `DECISIONS.md` liste les choix de conception.
-- `MANUEL.md` est le manuel du joueur, `ROADMAP.md` la feuille de route.
+- `MANUEL.md` est le manuel du joueur, `ROADMAP.md` la feuille de route, `AUDIT.md` l’audit du jeu.
 
 ## Structure
 - `shared/` : données du jeu et moteur de simulation (testés en unitaire)

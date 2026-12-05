@@ -59,6 +59,19 @@ export interface Occupancy {
 
 export const key = (x: number, y: number, l: number) => `${x},${y},${l}`;
 
+const occCache = new WeakMap<GameState, { sig: number; occ: Occupancy }>();
+
+/** carte d'occupation, mise en cache tant que les objets ne bougent pas */
+export function occupancy(state: GameState): Occupancy {
+  let sig = state.objects.length;
+  for (const o of state.objects) sig = (sig * 31 + o.x * 7 + o.y * 13 + o.l * 17 + o.rot * 3 + o.type.length) | 0;
+  const c = occCache.get(state);
+  if (c && c.sig === sig) return c.occ;
+  const occ = buildOccupancy(state);
+  occCache.set(state, { sig, occ });
+  return occ;
+}
+
 export function buildOccupancy(state: GameState): Occupancy {
   const block = new Map<string, string>();
   const stairs = new Set<string>();
@@ -85,21 +98,6 @@ export function wallBetween(state: GameState, a: Pt, b: Pt): { kind: WallKind } 
   return f.walls[`${x},${a.y},w`];
 }
 
-export function canCross(state: GameState, a: Pt, b: Pt): boolean {
-  const w = wallBetween(state, a, b);
-  return !w || PASSABLE_WALLS.includes(w.kind);
-}
-
-export function walkable(state: GameState, occ: Occupancy, p: Pt, allow?: Set<string>): boolean {
-  const k = key(p.x, p.y, p.l);
-  if (allow?.has(k)) return true;
-  if (!hasGround(state, p.x, p.y, p.l)) {
-    // le haut d'un escalier est praticable même sans sol
-    if (!occ.stairs.has(key(p.x, p.y, p.l - 1))) return false;
-  }
-  return !occ.block.has(k);
-}
-
 const DIRS = [
   [1, 0],
   [-1, 0],
@@ -107,96 +105,260 @@ const DIRS = [
   [0, -1],
 ];
 
-export function neighbors(state: GameState, occ: Occupancy, p: Pt, allow?: Set<string>): Pt[] {
+// ——— grille de navigation numérique (rapide), recalculée seulement quand la maison change
+interface Nav {
+  W: number;
+  H: number;
+  walk: Uint8Array; // case praticable
+  wallN: Uint8Array; // arête nord bloquante
+  wallW: Uint8Array; // arête ouest bloquante
+  stair: Uint8Array; // escalier vers le niveau supérieur
+}
+const NLEV = MAX_LEVEL - MIN_LEVEL + 1;
+const navCache = new WeakMap<GameState, { ver: number; sig: number; nav: Nav }>();
+const structVer = new WeakMap<GameState, number>();
+
+/** à appeler après toute modification de murs, sols ou objets */
+export function markDirty(state: GameState) {
+  structVer.set(state, (structVer.get(state) ?? 0) + 1);
+}
+
+function objSig(state: GameState) {
+  let sig = state.objects.length;
+  for (const o of state.objects) sig = (sig * 31 + o.x * 7 + o.y * 13 + o.l * 17 + o.rot * 3 + o.type.length) | 0;
+  return sig;
+}
+
+export function nav(state: GameState): Nav {
+  const ver = structVer.get(state) ?? 0;
+  const sig = objSig(state);
+  const c = navCache.get(state);
+  if (c && c.ver === ver && c.sig === sig) return c.nav;
+  const W = state.lot.w;
+  const H = state.lot.h;
+  const n = W * H * NLEV;
+  const nv: Nav = { W, H, walk: new Uint8Array(n), wallN: new Uint8Array(n), wallW: new Uint8Array(n), stair: new Uint8Array(n) };
+  for (let l = MIN_LEVEL; l <= MAX_LEVEL; l++) {
+    const f = findFloor(state, l);
+    const base = (l - MIN_LEVEL) * W * H;
+    for (let i = 0; i < W * H; i++) nv.walk[base + i] = l === 0 || (f && f.tiles[i] !== null) ? 1 : 0;
+    if (f)
+      for (const [k, w] of Object.entries(f.walls)) {
+        if (PASSABLE_WALLS.includes(w.kind)) continue;
+        const [xs, ys, side] = k.split(',');
+        const x = Number(xs);
+        const y = Number(ys);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        (side === 'n' ? nv.wallN : nv.wallW)[base + y * W + x] = 1;
+      }
+  }
+  for (const o of state.objects) {
+    if (o.type === 'escalier') {
+      const i = (o.l - MIN_LEVEL) * W * H + o.y * W + o.x;
+      nv.stair[i] = 1;
+      if (o.l + 1 <= MAX_LEVEL) nv.walk[i + W * H] = 1; // palier du haut
+      continue;
+    }
+    if (CATALOG_BY_ID[o.type]?.walkable) continue;
+    for (const t of objTiles(o)) if (t.x >= 0 && t.y >= 0 && t.x < W && t.y < H && t.l >= MIN_LEVEL && t.l <= MAX_LEVEL) nv.walk[(t.l - MIN_LEVEL) * W * H + t.y * W + t.x] = 0;
+  }
+  navCache.set(state, { ver, sig, nav: nv });
+  return nv;
+}
+
+const idxOf = (nv: Nav, x: number, y: number, l: number) => (l - MIN_LEVEL) * nv.W * nv.H + y * nv.W + x;
+
+function crossN(nv: Nav, x: number, y: number, l: number, dx: number, dy: number) {
+  // passage de (x,y) vers (x+dx,y+dy) orthogonal
+  if (dx === 1) return !nv.wallW[idxOf(nv, x + 1, y, l)];
+  if (dx === -1) return !nv.wallW[idxOf(nv, x, y, l)];
+  if (dy === 1) return !nv.wallN[idxOf(nv, x, y + 1, l)];
+  return !nv.wallN[idxOf(nv, x, y, l)];
+}
+
+export function canCross(state: GameState, a: Pt, b: Pt): boolean {
+  const nv = nav(state);
+  if (a.l !== b.l) return true;
+  if (b.x < 0 || b.y < 0 || b.x >= nv.W || b.y >= nv.H || a.x < 0 || a.y < 0 || a.x >= nv.W || a.y >= nv.H) {
+    const w = wallBetween(state, a, b);
+    return !w || PASSABLE_WALLS.includes(w.kind);
+  }
+  return crossN(nv, a.x, a.y, a.l, b.x - a.x, b.y - a.y);
+}
+
+export function walkable(state: GameState, _occ: Occupancy, p: Pt, allow?: Set<string>): boolean {
+  if (allow?.has(key(p.x, p.y, p.l))) return true;
+  if (!inLot(state, p.x, p.y) || p.l < MIN_LEVEL || p.l > MAX_LEVEL) return false;
+  const nv = nav(state);
+  return nv.walk[idxOf(nv, p.x, p.y, p.l)] === 1;
+}
+
+const DIRS8 = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, 1.414],
+  [1, -1, 1.414],
+  [-1, 1, 1.414],
+  [-1, -1, 1.414],
+];
+
+export function neighbors(state: GameState, _occ: Occupancy, p: Pt, allow?: Set<string>): Pt[] {
+  const nv = nav(state);
+  const allowI = allow ? new Set([...allow].map((k) => { const [x, y, l] = k.split(',').map(Number); return idxOf(nv, x, y, l); })) : undefined;
   const out: Pt[] = [];
-  for (const [dx, dy] of DIRS) {
-    const n = { x: p.x + dx, y: p.y + dy, l: p.l };
-    if (!inLot(state, n.x, n.y)) continue;
-    if (!walkable(state, occ, n, allow)) continue;
-    if (!canCross(state, p, n)) continue;
-    out.push(n);
+  for (const i of neighborIdx(nv, idxOf(nv, p.x, p.y, p.l), allowI)) {
+    const [x, y, l] = fromIdx(nv, i);
+    out.push({ x, y, l });
   }
-  if (occ.stairs.has(key(p.x, p.y, p.l))) {
-    const up = { x: p.x, y: p.y, l: p.l + 1 };
-    if (up.l <= MAX_LEVEL && !occ.block.has(key(up.x, up.y, up.l))) out.push(up);
-  }
-  if (occ.stairs.has(key(p.x, p.y, p.l - 1))) out.push({ x: p.x, y: p.y, l: p.l - 1 });
   return out;
 }
 
-/** A* (tas binaire) : renvoie la liste des cases (sans la case de départ) ou null */
-export function findPath(state: GameState, occ: Occupancy, from: Pt, goals: Pt[], allow?: Set<string>): Pt[] | null {
+function fromIdx(nv: Nav, i: number): [number, number, number] {
+  const per = nv.W * nv.H;
+  const l = Math.floor(i / per);
+  const r = i - l * per;
+  return [r % nv.W, Math.floor(r / nv.W), l + MIN_LEVEL];
+}
+
+function neighborIdx(nv: Nav, i: number, allow?: Set<number>): number[] {
+  const [x, y, l] = fromIdx(nv, i);
+  const W = nv.W;
+  const H = nv.H;
+  const ok = (xx: number, yy: number) => {
+    if (xx < 0 || yy < 0 || xx >= W || yy >= H) return false;
+    const j = idxOf(nv, xx, yy, l);
+    return nv.walk[j] === 1 || (allow?.has(j) ?? false);
+  };
+  const out: number[] = [];
+  for (const [dx, dy] of DIRS8) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (!ok(nx, ny)) continue;
+    if (dx !== 0 && dy !== 0) {
+      // diagonale : les deux cases orthogonales libres et aucun mur traversé
+      if (!ok(x + dx, y) || !ok(x, y + dy)) continue;
+      if (!crossN(nv, x, y, l, dx, 0) || !crossN(nv, x + dx, y, l, 0, dy) || !crossN(nv, x, y, l, 0, dy) || !crossN(nv, x, y + dy, l, dx, 0)) continue;
+    } else if (!crossN(nv, x, y, l, dx, dy)) continue;
+    out.push(idxOf(nv, nx, ny, l));
+  }
+  if (nv.stair[i] && l + 1 <= MAX_LEVEL) out.push(i + W * H);
+  if (l - 1 >= MIN_LEVEL && nv.stair[i - W * H]) out.push(i - W * H);
+  return out;
+}
+
+// tampons réutilisés par l'A*
+let gBuf = new Float64Array(0);
+let cameBuf = new Int32Array(0);
+let stampBuf = new Uint32Array(0);
+let stamp = 0;
+
+/** A* numérique (tas binaire, 8 directions) : liste des cases (sans la case de départ) ou null */
+export function findPath(state: GameState, _occ: Occupancy, from: Pt, goals: Pt[], allow?: Set<string>): Pt[] | null {
   if (!goals.length) return null;
-  const start = { x: Math.floor(from.x), y: Math.floor(from.y), l: from.l };
-  const goalSet = new Set(goals.map((g) => key(g.x, g.y, g.l)));
-  const sk = key(start.x, start.y, start.l);
-  if (goalSet.has(sk)) return [];
-  const gl = goals.length > 12 ? goals.slice(0, 12) : goals;
-  const h = (p: Pt) => {
+  const nv = nav(state);
+  const N = nv.walk.length;
+  if (gBuf.length < N) {
+    gBuf = new Float64Array(N);
+    cameBuf = new Int32Array(N);
+    stampBuf = new Uint32Array(N);
+  }
+  stamp++;
+  if (stamp > 4e9) {
+    stampBuf.fill(0);
+    stamp = 1;
+  }
+  const sx = Math.floor(from.x);
+  const sy = Math.floor(from.y);
+  if (sx < 0 || sy < 0 || sx >= nv.W || sy >= nv.H) return null;
+  const start = idxOf(nv, sx, sy, from.l);
+  const goalI = new Set<number>();
+  const gl: [number, number, number][] = [];
+  for (const g of goals) {
+    if (g.x < 0 || g.y < 0 || g.x >= nv.W || g.y >= nv.H || g.l < MIN_LEVEL || g.l > MAX_LEVEL) continue;
+    goalI.add(idxOf(nv, g.x, g.y, g.l));
+    if (gl.length < 12) gl.push([g.x, g.y, g.l]);
+  }
+  if (!goalI.size) return null;
+  if (goalI.has(start)) return [];
+  const allowI = allow ? new Set([...allow].map((k) => { const [x, y, l] = k.split(',').map(Number); return idxOf(nv, x, y, l); })) : undefined;
+  const h = (i: number) => {
+    const [x, y, l] = fromIdx(nv, i);
     let best = Infinity;
-    for (const g of gl) {
-      const d = Math.abs(g.x - p.x) + Math.abs(g.y - p.y) + Math.abs(g.l - p.l) * 4;
+    for (const [gx, gy, gz] of gl) {
+      const ax = Math.abs(gx - x);
+      const ay = Math.abs(gy - y);
+      const d = Math.max(ax, ay) + 0.414 * Math.min(ax, ay) + Math.abs(gz - l) * 4;
       if (d < best) best = d;
     }
     return best;
   };
-  // tas binaire minimal
-  const heap: { p: Pt; f: number; g: number }[] = [];
-  const push = (n: { p: Pt; f: number; g: number }) => {
-    heap.push(n);
-    let i = heap.length - 1;
-    while (i > 0) {
-      const pi = (i - 1) >> 1;
-      if (heap[pi].f <= heap[i].f) break;
-      [heap[pi], heap[i]] = [heap[i], heap[pi]];
-      i = pi;
+  const heapI: number[] = [];
+  const heapF: number[] = [];
+  const push = (i: number, f: number) => {
+    heapI.push(i);
+    heapF.push(f);
+    let k = heapI.length - 1;
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (heapF[p] <= heapF[k]) break;
+      [heapI[p], heapI[k]] = [heapI[k], heapI[p]];
+      [heapF[p], heapF[k]] = [heapF[k], heapF[p]];
+      k = p;
     }
   };
   const pop = () => {
-    const top = heap[0];
-    const last = heap.pop()!;
-    if (heap.length) {
-      heap[0] = last;
-      let i = 0;
+    const top = heapI[0];
+    const li = heapI.pop()!;
+    const lf = heapF.pop()!;
+    if (heapI.length) {
+      heapI[0] = li;
+      heapF[0] = lf;
+      let k = 0;
       for (;;) {
-        const l = 2 * i + 1;
-        const r = l + 1;
-        let m = i;
-        if (l < heap.length && heap[l].f < heap[m].f) m = l;
-        if (r < heap.length && heap[r].f < heap[m].f) m = r;
-        if (m === i) break;
-        [heap[m], heap[i]] = [heap[i], heap[m]];
-        i = m;
+        const a = 2 * k + 1;
+        const b = a + 1;
+        let m = k;
+        if (a < heapI.length && heapF[a] < heapF[m]) m = a;
+        if (b < heapI.length && heapF[b] < heapF[m]) m = b;
+        if (m === k) break;
+        [heapI[m], heapI[k]] = [heapI[k], heapI[m]];
+        [heapF[m], heapF[k]] = [heapF[k], heapF[m]];
+        k = m;
       }
     }
     return top;
   };
-  push({ p: start, f: h(start), g: 0 });
-  const came = new Map<string, string>();
-  const nodes = new Map<string, Pt>([[sk, start]]);
-  const gScore = new Map<string, number>([[sk, 0]]);
+  const getG = (i: number) => (stampBuf[i] === stamp ? gBuf[i] : Infinity);
+  stampBuf[start] = stamp;
+  gBuf[start] = 0;
+  cameBuf[start] = -1;
+  push(start, h(start));
   let guard = 0;
-  while (heap.length && guard++ < 12000) {
+  while (heapI.length && guard++ < 20000) {
     const cur = pop();
-    const ck = key(cur.p.x, cur.p.y, cur.p.l);
-    if (goalSet.has(ck)) {
+    if (goalI.has(cur)) {
       const path: Pt[] = [];
-      let k: string | undefined = ck;
-      while (k && k !== sk) {
-        path.push(nodes.get(k)!);
-        k = came.get(k);
+      let k = cur;
+      while (k !== start && k >= 0) {
+        const [x, y, l] = fromIdx(nv, k);
+        path.push({ x, y, l });
+        k = cameBuf[k];
       }
       return path.reverse();
     }
-    if (cur.g > (gScore.get(ck) ?? Infinity)) continue;
-    for (const n of neighbors(state, occ, cur.p, allow)) {
-      const nk = key(n.x, n.y, n.l);
-      const g = cur.g + (n.l !== cur.p.l ? 3 : 1);
-      if (g < (gScore.get(nk) ?? Infinity)) {
-        gScore.set(nk, g);
-        came.set(nk, ck);
-        nodes.set(nk, n);
-        push({ p: n, g, f: g + h(n) });
+    const gc = getG(cur);
+    const [cx, cy, cl] = fromIdx(nv, cur);
+    for (const nb of neighborIdx(nv, cur, allowI)) {
+      const [nx, ny, nl] = fromIdx(nv, nb);
+      const step = nl !== cl ? 3 : nx !== cx && ny !== cy ? 1.414 : 1;
+      const g = gc + step;
+      if (g < getG(nb)) {
+        stampBuf[nb] = stamp;
+        gBuf[nb] = g;
+        cameBuf[nb] = cur;
+        push(nb, g + h(nb));
       }
     }
   }

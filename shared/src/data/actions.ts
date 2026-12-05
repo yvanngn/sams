@@ -87,6 +87,36 @@ export const ACTIONS: Record<string, ActionDef> = Object.fromEntries(
     A({ id: 'miroir', label: 'Répéter un discours', icon: '🪞', duration: 45, spot: 'adjacent', anim: 'talk', effects: { distraction: 0.3 }, skill: 'charisme', skillRate: 1.4 }),
     A({ id: 'echecs', label: 'Jouer aux échecs', icon: '♟️', duration: 60, spot: 'adjacent', anim: 'sit', effects: { distraction: 1 }, skill: 'informatique', skillRate: 0.6, satisfies: 'distraction' }),
 
+    // ——— Nouveaux loisirs (catalogue étendu)
+    A({ id: 'jouer-console', label: 'Jouer à la console', icon: '🕹️', duration: 60, spot: 'adjacent', anim: 'type', effects: { distraction: 1.7, social: 0.2 }, skill: 'informatique', skillRate: 0.3, satisfies: 'distraction' }),
+    A({ id: 'sauna', label: 'Se détendre au sauna', icon: '🧖', duration: 45, spot: 'on', anim: 'sit', effects: { hygiene: 1.5, distraction: 1, energie: 0.1 }, untilFull: 'hygiene', satisfies: 'hygiene' }),
+    A({ id: 'observer', label: 'Observer les étoiles', icon: '🔭', duration: 60, spot: 'adjacent', anim: 'read', effects: { distraction: 1 }, skill: 'informatique', skillRate: 0.9, satisfies: 'distraction' }),
+    A({ id: 'batterie', label: 'Jouer de la batterie', icon: '🥁', duration: 60, spot: 'adjacent', anim: 'music', effects: { distraction: 1.5, energie: -0.05 }, skill: 'musique', skillRate: 1.5, satisfies: 'distraction' }),
+    A({ id: 'violon', label: 'Jouer du violon', icon: '🎻', duration: 60, spot: 'adjacent', anim: 'music', effects: { distraction: 1.1 }, skill: 'musique', skillRate: 1.6, incomePerHourPerLevel: 2, satisfies: 'distraction' }),
+    A({ id: 'yoga', label: 'Faire du yoga', icon: '🧘', duration: 45, spot: 'on', anim: 'exercise', effects: { distraction: 0.8, energie: 0.05 }, skill: 'sport', skillRate: 0.9, satisfies: 'distraction' }),
+    A({ id: 'boxer', label: 'Taper dans le sac', icon: '🥊', duration: 40, spot: 'adjacent', anim: 'fight', effects: { distraction: 1, hygiene: -0.3, energie: -0.15 }, skill: 'sport', skillRate: 1.4 }),
+    A({ id: 'flechettes', label: 'Lancer des fléchettes', icon: '🎯', duration: 30, spot: 'adjacent', anim: 'play', effects: { distraction: 1.5 }, satisfies: 'distraction' }),
+    A({ id: 'trampoline', label: 'Sauter sur le trampoline', icon: '🤸', duration: 30, spot: 'on', anim: 'dance', effects: { distraction: 2, energie: -0.1 }, skill: 'sport', skillRate: 0.5, satisfies: 'distraction' }),
+    A({ id: 'poterie', label: 'Faire de la poterie', icon: '🏺', duration: 90, spot: 'adjacent', anim: 'sculpt', effects: { distraction: 0.9, hygiene: -0.08 }, skill: 'sculpture', skillRate: 1.5, incomePerHourPerLevel: 4, satisfies: 'distraction' }),
+    A({ id: 'faire-velo', label: 'Faire une balade à vélo', icon: '🚲', duration: 60, spot: 'adjacent', anim: 'drive', effects: { distraction: 1.2 }, skill: 'sport', skillRate: 1 }),
+    A({ id: 'bassin', label: 'Contempler le bassin', icon: '🐟', duration: 20, spot: 'adjacent', anim: 'idle', effects: { distraction: 1 } }),
+    // ——— Jardinage (version 4)
+    A({ id: 'planter', label: 'Planter des graines', icon: '🌱', duration: 20, spot: 'adjacent', anim: 'build', skill: 'jardinage', skillRate: 1.2, cost: 10 }),
+    A({ id: 'arroser', label: 'Arroser', icon: '💦', duration: 10, spot: 'adjacent', anim: 'build', skill: 'jardinage', skillRate: 1.2, effects: { distraction: 0.6 }, satisfies: 'distraction' }),
+    A({ id: 'desherber', label: 'Désherber', icon: '🌿', duration: 20, spot: 'adjacent', anim: 'build', skill: 'jardinage', skillRate: 1.4, effects: { distraction: 0.4, hygiene: -0.2 } }),
+    A({ id: 'recolter', label: 'Récolter', icon: '🧺', duration: 15, spot: 'adjacent', anim: 'build', skill: 'jardinage', skillRate: 1, effects: { distraction: 0.8 } }),
+    // ——— Bébés et école (version 3)
+    A({ id: 'devoirs', label: 'Faire ses devoirs', icon: '📝', duration: 45, spot: 'adjacent', anim: 'write', effects: { distraction: -0.1 }, skill: 'ecriture', skillRate: 0.6 }),
+    A({ id: 'aider-devoirs', label: 'Aider aux devoirs', icon: '🧑‍🏫', duration: 30, spot: 'sim', anim: 'talk', effects: { social: 1 }, social: { amitie: 4 } }),
+    A({ id: 'nourrir-bebe', label: 'Donner le biberon', icon: '🍼', duration: 15, spot: 'sim', anim: 'hug', social: { amitie: 3 } }),
+    A({ id: 'changer-bebe', label: 'Changer la couche', icon: '🧷', duration: 10, spot: 'sim', anim: 'hug', social: { amitie: 1 } }),
+    A({ id: 'bercer', label: 'Bercer', icon: '🤱', duration: 20, spot: 'sim', anim: 'hug', effects: { social: 1 }, social: { amitie: 5 } }),
+    A({ id: 'avoir-bebe', label: 'Avoir un bébé', icon: '👶', duration: 20, spot: 'sim', anim: 'kiss', effects: { social: 2 }, social: { amitie: 2, amour: 4, minAmour: 80, romantic: true } }),
+    A({ id: 'feter-anniv', label: 'Souffler les bougies', icon: '🎂', duration: 15, spot: 'adjacent', anim: 'laugh', effects: { social: 1, distraction: 2 } }),
+    A({ id: 'sortir', label: 'Sortir en ville', icon: '🏙️', duration: 5, spot: 'adjacent', anim: 'idle' }),
+    A({ id: 'banque', label: 'Aller à la banque', icon: '🏦', duration: 5, spot: 'adjacent', anim: 'type' }),
+    A({ id: 'recompenses', label: 'Récompenses de vie', icon: '🏆', duration: 5, spot: 'self', anim: 'idle' }),
+
     // ——— Utilitaires
     A({ id: 'courrier', label: 'Lire le courrier', icon: '📬', duration: 5, spot: 'adjacent', anim: 'read' }),
     A({ id: 'chercher-emploi', label: 'Chercher un emploi', icon: '💼', duration: 10, spot: 'adjacent', anim: 'type' }),

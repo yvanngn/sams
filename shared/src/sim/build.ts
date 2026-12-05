@@ -1,8 +1,9 @@
 import type { GameState, WallKind, PlacedObject, Household } from '../types';
 import { CATALOG_BY_ID, FLOORS_BY_ID, WALL_PRICES, tierForEarned } from '../data/catalog';
-import { getFloor, findFloor, inLot, objTiles, MIN_LEVEL, MAX_LEVEL } from './grid';
+import { getFloor, findFloor, inLot, objTiles, MIN_LEVEL, MAX_LEVEL, markDirty } from './grid';
 import { canPlaceAt, addObject, householdLevel } from './create';
 import { log, uid } from './util';
+import { lifeEvent } from './life2';
 
 export interface BuildResult { ok: boolean; error?: string; cost?: number }
 
@@ -27,6 +28,7 @@ function pay(state: GameState, h: Household, cost: number): BuildResult {
 }
 
 export function setWall(state: GameState, hid: string, x: number, y: number, side: 'n' | 'w', kind: WallKind | null, color: string, l: number): BuildResult {
+  markDirty(state);
   const h = hh(state, hid);
   if (l < MIN_LEVEL || l > MAX_LEVEL) return { ok: false, error: 'Niveau impossible' };
   // l'arête doit toucher la zone autorisée
@@ -84,6 +86,7 @@ export function floorAllowed(state: GameState, x: number, y: number, l: number) 
 }
 
 export function setFloorTile(state: GameState, hid: string, x: number, y: number, l: number, floorId: string | null): BuildResult {
+  markDirty(state);
   const h = hh(state, hid);
   if (!inZone(state, h, x, y, l)) return { ok: false, error: 'Hors de votre terrain' };
   const f = getFloor(state, l);
@@ -176,6 +179,7 @@ export function placeObject(state: GameState, hid: string, type: string, x: numb
   const p = pay(state, h, def.price);
   if (!p.ok) return p;
   const obj = addObject(state, type, x, y, l, rot, hid, color ?? def.color);
+  for (const s of state.sims.filter((x) => x.householdId === hid)) lifeEvent(state, s, { kind: 'buy', target: def.cat });
   if (type === 'escalier') {
     // le palier du haut reçoit un sol automatiquement
     const up = getFloor(state, l + 1);
@@ -186,6 +190,7 @@ export function placeObject(state: GameState, hid: string, type: string, x: numb
 }
 
 export function moveObject(state: GameState, hid: string, id: string, x: number, y: number, l: number, rot: PlacedObject['rot']): BuildResult {
+  markDirty(state);
   const h = hh(state, hid);
   const o = state.objects.find((ob) => ob.id === id);
   if (!o) return { ok: false, error: 'Objet introuvable' };
@@ -201,6 +206,7 @@ export function moveObject(state: GameState, hid: string, id: string, x: number,
 }
 
 export function sellObject(state: GameState, hid: string, id: string): BuildResult {
+  markDirty(state);
   const h = hh(state, hid);
   const i = state.objects.findIndex((o) => o.id === id);
   if (i < 0) return { ok: false, error: 'Objet introuvable' };

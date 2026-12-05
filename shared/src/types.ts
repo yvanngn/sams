@@ -2,11 +2,11 @@
 // sérialisable en JSON (sauvegardé tel quel en JSONB dans PostgreSQL).
 
 export type Gender = 'femme' | 'homme' | 'autre';
-export type AgeStage = 'enfant' | 'ado' | 'adulte' | 'senior';
+export type AgeStage = 'bebe' | 'enfant' | 'ado' | 'adulte' | 'senior';
 export type NeedKey = 'faim' | 'soif' | 'energie' | 'hygiene' | 'distraction' | 'social';
 export type SkillKey =
   | 'cuisine' | 'bricolage' | 'peinture' | 'musique' | 'ecriture'
-  | 'informatique' | 'charisme' | 'sport' | 'sculpture' | 'jonglage';
+  | 'informatique' | 'charisme' | 'sport' | 'sculpture' | 'jonglage' | 'jardinage';
 
 export interface Appearance {
   skin: string;
@@ -52,6 +52,8 @@ export interface ActionRun {
   /** minutes passées à attendre que l'objet se libère */
   waited?: number;
   arrived?: boolean;
+  /** siège utilisé pendant l'action (chaise près d'une table…) */
+  seatId?: string;
   /** produit consommé (repas) */
   product?: string;
 }
@@ -75,6 +77,8 @@ export interface Sim {
   stage: AgeStage;
   appearance: Appearance;
   tastes: Tastes;
+  /** traits de caractère (3 max) */
+  traits?: string[];
   needs: Record<NeedKey, number>;
   skills: Record<SkillKey, number>;
   /** -100 (agressif) → +100 (adorable) */
@@ -82,20 +86,32 @@ export interface Sim {
   job?: SimJob;
   pos: Pt;
   dir: 1 | -1;
+  /** vu de dos (se déplace vers le haut de l'écran) */
+  back?: boolean;
   path: Pt[];
   queue: ActionRun[];
   /** absent du terrain (travail, courses…) */
-  away?: { reason: 'travail' | 'courses' | 'ecole' | 'balade'; until: number };
+  away?: { reason: 'travail' | 'courses' | 'ecole' | 'balade' | 'sortie'; until: number; place?: string };
   /** réaction en cours à une interaction (anim jouée par la cible) */
   react?: { anim: string; until: number; withId?: string };
   /** bulle de pensée/parole affichée au-dessus de la tête */
   bubble?: { icon: string; until: number };
+  /** objets inaccessibles récemment (id → minute absolue de fin) */
+  avoid?: Record<string, number>;
   /** dernière décision du libre arbitre (minute absolue) */
   nextAutonomy?: number;
   /** pnj de passage (voisin invité) */
   visitor?: { neighborId: string; leaveAt: number };
   /** souvenirs / bulles d'humeur temporaires */
   moodlets: Moodlet[];
+  /** version 3 */
+  ageDays?: number;
+  school?: { grade: number; homework: boolean };
+  wishes?: Wish[];
+  fears?: string[];
+  happiness?: number;
+  perks?: string[];
+  pension?: number;
   /** cumul quotidien pour la personnalité */
   careToday: number;
   careSamples: number;
@@ -103,14 +119,16 @@ export interface Sim {
 
 export interface Moodlet { id: string; label: string; value: number; until: number }
 
-export type WallKind = 'mur' | 'porte' | 'fenetre' | 'garage' | 'arche';
+export type WallKind = 'mur' | 'porte' | 'fenetre' | 'garage' | 'arche' | 'baie' | 'muret';
+
+export type WallStyle = 'lisse' | 'brique' | 'pierre' | 'bois' | 'carrelage';
 
 export interface Floor {
   level: number;
   /** id du revêtement de sol par case (index y*w+x), null = vide (herbe au niveau 0) */
   tiles: (string | null)[];
   /** clé `${x},${y},n|w` : arête nord ou ouest de la case */
-  walls: Record<string, { kind: WallKind; color: string }>;
+  walls: Record<string, { kind: WallKind; color: string; style?: WallStyle }>;
 }
 
 export interface PlacedObject {
@@ -153,7 +171,13 @@ export interface Household {
   jobOffers: string[];
   /** catalogue : objets débloqués par achats coûteux / progression */
   unlocks: string[];
+  /** version 3 : prêt bancaire, jours à découvert, bébé attendu */
+  loan?: { remaining: number; daily: number };
+  debtDays?: number;
+  expecting?: { due: number; parents: string[] };
 }
+
+export interface Wish { id: string; kind: string; target?: string; amount?: number; label: string; icon: string; points: number }
 
 export interface Relationship {
   amitie: number; // -100..100
@@ -174,6 +198,8 @@ export interface Mail {
 }
 
 export interface Neighbor {
+  /** vie simulée (version 4) */
+  life?: { job?: string; partner?: string; pets?: number; garden?: number };
   id: string;
   firstName: string;
   lastName: string;
@@ -206,12 +232,17 @@ export interface GameState {
   log: LogEntry[];
   seq: number;
   stats: { playMinutes: number };
+  /** version 4 : saison, météo et réglages de la partie */
+  env?: { season: number; weather: Weather; temp: number };
+  settings?: { aging: boolean; yearDays: number; roofs?: boolean };
   /** événements transitoires destinés à l'interface (non sauvegardés) */
   pending?: GameEvent[];
 }
 
+export type Weather = 'soleil' | 'nuageux' | 'pluie' | 'orage' | 'neige' | 'canicule';
+
 export type GameEvent =
-  | { type: 'open'; panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe'; simId: string; delivery?: boolean; householdId: string }
+  | { type: 'open'; panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe' | 'outing' | 'bank' | 'rewards'; simId: string; delivery?: boolean; householdId: string }
   | { type: 'toast'; text: string; kind?: LogEntry['kind'] }
   | { type: 'sound'; id: string; simId?: string };
 
