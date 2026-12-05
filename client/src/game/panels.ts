@@ -1,0 +1,384 @@
+// Panneaux d'information et fenêtres (emplois, magasin, courrier, voisins, animaux…).
+import { h, sheet, svgEl, bar, toast, confirmBox, type Sheet } from '../ui/dom';
+import { portraitSVG, petSVG } from '../ui/avatar';
+import {
+  NEEDS, SKILLS, CAREERS, CAREERS_BY_ID, PRODUCTS, PRODUCTS_BY_ID, PET_SPECIES, PET_NAMES, TIERS, tierForEarned,
+  moodOf, absMinute, getRel, relStatus, takeJob, quitJob, buyGroceries, adoptPet, inviteNeighbor, fmtMoney, fmtTime,
+  WEEKDAYS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
+} from '@sams/shared';
+import type { Game } from './game';
+import { familyEditor } from '../screens/cas';
+
+export type PanelId =
+  | 'sim' | 'competences' | 'travail' | 'relations' | 'famille' | 'courrier' | 'journal'
+  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble';
+
+let open: Sheet | null = null;
+
+export function openPanel(game: Game, id: PanelId, ctx: { simId?: string; delivery?: boolean } = {}) {
+  open?.close();
+  const s = PANELS[id === 'mail' ? 'courrier' : id](game, ctx);
+  open = s;
+}
+
+const days = (d: number[]) => d.map((x) => WEEKDAYS[x].slice(0, 3).toLowerCase()).join(', ');
+
+const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; delivery?: boolean }) => Sheet> = {
+  sim(game) {
+    const s = game.selected!;
+    const sh = sheet(game.el, `${s.firstName} ${s.lastName}`);
+    if (!s) return sh;
+    const mood = moodOf(game.state, s);
+    const now = absMinute(game.state);
+    const k = s.kindness;
+    const perso = k >= 60 ? '😇 Adorable' : k >= 25 ? '🙂 Gentil(le)' : k > -25 ? '😐 Équilibré(e)' : k > -60 ? '😠 Grincheux(se)' : '👿 Agressif(ve)';
+    sh.body.append(
+      h('div', { class: 'row' },
+        h('div', { style: 'width:84px;height:84px;border-radius:50%;overflow:hidden;background:#dff3ef;border:3px solid #fff' }, svgEl(portraitSVG(s.appearance, s.stage, mood))),
+        h('div', { class: 'grow' },
+          h('div', { style: 'font-weight:900;font-size:18px' }, `${s.age} ans · ${{ enfant: 'Enfant', ado: 'Ado', adulte: 'Adulte', senior: 'Senior' }[s.stage]}`),
+          h('div', { class: 'muted' }, `Personnalité : ${perso}`),
+          h('div', { class: 'muted' }, `Aime : ${s.tastes.food}, ${s.tastes.music}, ${s.tastes.hobby}`),
+          h('div', { style: 'margin-top:6px' }, h('b', {}, `Humeur ${Math.round(mood)}/100`), bar(mood)),
+        ),
+      ),
+      h('div', { class: 'sectitle' }, 'Besoins'),
+      ...NEEDS.map((n) => h('div', { class: 'need-row' }, h('span', {}, n.icon), h('span', {}, n.label), bar(s.needs[n.id]), h('small', {}, String(Math.round(s.needs[n.id]))))),
+      h('div', { class: 'sectitle' }, 'Ressenti'),
+      h('div', {}, ...(s.moodlets.filter((m) => m.until > now).length ? s.moodlets.filter((m) => m.until > now).map((m) => h('span', { class: `moodlet ${m.value >= 0 ? 'pos' : 'neg'}` }, `${m.value >= 0 ? '▲' : '▼'} ${m.label}`)) : [h('span', { class: 'muted' }, 'Rien de particulier')])),
+      h('p', { class: 'muted', style: 'font-size:13px' }, 'La personnalité évolue chaque jour : un sim bien entouré devient adorable, un sim délaissé devient agressif.'),
+      h('div', { class: 'sectitle' }, 'Compétences'),
+      ...SKILLS.map((k) => h('div', { class: 'need-row', style: 'grid-template-columns:26px 100px 1fr 44px' }, h('span', {}, k.icon), h('span', {}, k.label), bar((s.skills[k.id] / 10) * 100, '#6a4c93'), h('small', { class: 'stars' }, `${Math.floor(s.skills[k.id])}/10`))),
+    );
+    return sh;
+  },
+
+  competences(game) {
+    const s = game.selected!;
+    const sh = sheet(game.el, `Compétences de ${s?.firstName ?? ''}`);
+    if (!s) return sh;
+    sh.body.append(
+      h('p', { class: 'muted', style: 'margin-top:0' }, 'Les compétences progressent en pratiquant (chevalet, guitare, établi, ordinateur…) et permettent les promotions. Une bonne humeur accélère l’apprentissage.'),
+      ...SKILLS.map((k) => {
+        const v = s.skills[k.id];
+        const lvl = Math.floor(v);
+        return h('div', { class: 'need-row', style: 'grid-template-columns:26px 100px 1fr 44px' }, h('span', {}, k.icon), h('span', {}, k.label), bar((v / 10) * 100, '#6a4c93'), h('small', { class: 'stars' }, `${lvl}/10`));
+      }),
+    );
+    return sh;
+  },
+
+  travail(game) {
+    const s = game.selected!;
+    const sh = sheet(game.el, 'Travail');
+    if (!s) return sh;
+    const render = () => {
+      sh.body.innerHTML = '';
+      if (s.stage === 'enfant') {
+        sh.body.append(h('p', {}, `🎒 ${s.firstName} va à l’école en semaine de 8h à 15h.`));
+        return;
+      }
+      if (s.job) {
+        const c = CAREERS_BY_ID[s.job.careerId];
+        const lvl = c.levels[s.job.level];
+        const next = c.levels[s.job.level + 1];
+        sh.body.append(
+          h('div', { class: 'item' }, h('div', { class: 'emo' }, c.icon), h('div', { class: 'txt' }, h('b', {}, `${lvl.title} (${c.name})`), h('small', {}, `${c.start}h → ${c.start + c.hours}h · ${days(c.days)} · ${lvl.salary} §/jour`))),
+          h('div', { class: 'sectitle' }, 'Performance'),
+          bar(s.job.performance, '#3a86ff'),
+          h('p', { class: 'muted' }, next ? `Prochaine promotion : ${next.title} (${next.salary} §/jour). Il faut une performance élevée et ${SKILLS.find((x) => x.id === c.skill)?.label} niveau ${next.skill} (actuel : ${Math.floor(s.skills[c.skill])}).` : 'Sommet de la carrière atteint ! 🏆'),
+          h('p', { class: 'muted' }, 'Astuce : partez au travail de bonne humeur pour améliorer la performance. Le covoiturage passe 45 minutes avant.'),
+          h('button', { class: 'btn light block', onclick: async () => { if (await confirmBox(game.el, `${s.firstName} doit-il/elle vraiment démissionner ?`, 'Démissionner')) { quitJob(game.state, s.id); render(); } } }, 'Démissionner'),
+        );
+      } else {
+        sh.body.append(
+          h('p', {}, `${s.firstName} n’a pas d’emploi.`),
+          h('p', { class: 'muted' }, 'Lisez les petites annonces dans la boîte aux lettres, ou cherchez sur un ordinateur ou un téléphone.'),
+          h('button', { class: 'btn block', onclick: () => {
+            const mb = game.state.objects.find((o) => o.type === 'ordinateur' || o.type === 'pc-gamer' || o.type === 'telephone') ?? game.state.objects.find((o) => o.type === 'boite-lettres');
+            if (mb) {
+              queueAction(game.state, s.id, mb.type === 'boite-lettres' ? 'journal' : 'chercher-emploi', { kind: 'obj', id: mb.id });
+              sh.close();
+              toast(`${s.firstName} va consulter les annonces`);
+            }
+          } }, '📰 Aller lire les annonces'),
+        );
+      }
+    };
+    render();
+    return sh;
+  },
+
+  relations(game) {
+    const s = game.selected!;
+    const sh = sheet(game.el, `Relations de ${s?.firstName ?? ''}`);
+    if (!s) return sh;
+    const st = game.state;
+    const people = [
+      ...st.sims.filter((o) => o.id !== s.id).map((o) => ({ id: o.id, name: `${o.firstName} ${o.lastName}`, a: o.appearance, stage: o.stage, here: true })),
+      ...st.neighbors.filter((n) => !st.sims.some((o) => o.id === n.id)).map((n) => ({ id: n.id, name: `${n.firstName} ${n.lastName}`, a: n.appearance, stage: n.stage, here: false })),
+    ];
+    const rows = people.map((p) => ({ p, r: st.relationships[[s.id, p.id].sort().join('|')] })).filter((x) => x.r || x.p.here).sort((a, b) => (b.r?.amitie ?? 0) - (a.r?.amitie ?? 0));
+    if (!rows.length) sh.body.append(h('p', {}, 'Aucune relation pour le moment. Invitez des voisins par téléphone ou ordinateur !'));
+    for (const { p, r } of rows) {
+      const rel = r ?? getRel(st, s.id, p.id);
+      sh.body.append(h('div', { class: 'item' },
+        h('div', { style: 'width:52px;height:52px;border-radius:50%;overflow:hidden;background:#dff3ef;flex:0 0 auto' }, svgEl(portraitSVG(p.a, p.stage))),
+        h('div', { class: 'txt' },
+          h('b', {}, p.name), h('small', {}, `${relStatus(rel)}${rel.together ? ' 💞' : ''}`),
+          h('div', { style: 'display:grid;grid-template-columns:22px 1fr;gap:4px;align-items:center;margin-top:4px' },
+            h('span', {}, '🤝'), bar(50 + rel.amitie / 2, rel.amitie >= 0 ? '#3bb273' : '#e5484d'),
+            h('span', {}, '❤️'), bar(rel.amour, '#ef476f'),
+          ),
+        ),
+      ));
+    }
+    return sh;
+  },
+
+  famille(game) {
+    const hh = game.household;
+    const sh = sheet(game.el, `Foyer ${hh.name}`);
+    const render = () => {
+      sh.body.innerHTML = '';
+      const tier = tierForEarned(hh.earnedTotal);
+      const next = TIERS[tier + 1];
+      sh.body.append(
+        h('div', { class: 'kv' }, h('span', {}, 'Argent'), h('b', {}, fmtMoney(hh.money))),
+        h('div', { class: 'kv' }, h('span', {}, 'Total gagné'), h('b', {}, fmtMoney(hh.earnedTotal))),
+        h('div', { class: 'kv' }, h('span', {}, 'Catalogue'), h('b', {}, TIERS[tier].label)),
+        next ? h('div', {}, h('small', { class: 'muted' }, `Prochain catalogue « ${next.label} » à ${fmtMoney(next.earned)} gagnés`), bar((hh.earnedTotal / next.earned) * 100, '#f3a712')) : h('small', {}, '🏆 Catalogue complet débloqué !'),
+        h('div', { class: 'sectitle' }, 'Garde-manger'),
+      );
+      const pantry = Object.entries(hh.pantry).filter(([, n]) => n > 0);
+      if (!pantry.length) sh.body.append(h('p', { class: 'muted' }, 'Vide ! Faites les courses au BalouMarché (boîte aux lettres → aller au magasin) ou commandez en ligne. Sans provisions, chaque repas est facturé.'));
+      sh.body.append(h('div', { class: 'chips' }, ...pantry.map(([p, n]) => h('span', { class: 'chip' }, `${PRODUCTS_BY_ID[p]?.icon} ${PRODUCTS_BY_ID[p]?.name} ×${n}`))));
+      sh.body.append(h('div', { class: 'sectitle' }, 'Animaux'));
+      if (!hh.pets.length) sh.body.append(h('p', { class: 'muted' }, 'Pas encore d’animal. Adoptez-en un depuis un ordinateur.'));
+      for (const p of hh.pets) sh.body.append(petRow(p));
+      sh.body.append(h('div', { class: 'sectitle' }, 'Membres'));
+      for (const s of game.members()) sh.body.append(h('div', { class: 'item' },
+        h('div', { style: 'width:46px;height:46px;border-radius:50%;overflow:hidden;background:#dff3ef' }, svgEl(portraitSVG(s.appearance, s.stage))),
+        h('div', { class: 'txt' }, h('b', {}, `${s.firstName} ${s.lastName}`), h('small', {}, s.job ? `${CAREERS_BY_ID[s.job.careerId].levels[s.job.level].title}` : s.stage === 'enfant' || s.stage === 'ado' ? 'Écolier' : 'Sans emploi')),
+      ));
+    };
+    render();
+    return sh;
+  },
+
+  courrier(game) {
+    const hh = game.household;
+    const sh = sheet(game.el, '✉️ Courrier');
+    const mails = game.state.mail.filter((m) => !m.householdId || m.householdId === hh.id).slice().reverse();
+    if (!mails.length) sh.body.append(h('p', {}, 'Pas de courrier.'));
+    const list = h('div', { class: 'list' });
+    for (const m of mails) {
+      const item = h('div', { class: `item ${m.read ? '' : 'unread'}`, role: 'button', onclick: () => {
+        m.read = true;
+        item.classList.remove('unread');
+        const d = sheet(game.el, m.subject);
+        d.body.append(h('p', { class: 'muted' }, `De : ${m.from} · jour ${m.day + 1}`), h('div', { style: 'white-space:pre-wrap;font-size:16px;line-height:1.45' }, m.body));
+        game.hud.refresh();
+      } }, h('div', { class: 'emo' }, m.read ? '📭' : '📬'), h('div', { class: 'txt' }, h('b', {}, m.subject), h('small', {}, `${m.from} · jour ${m.day + 1}`)));
+      list.append(item);
+    }
+    sh.body.append(list);
+    return sh;
+  },
+
+  journal(game) {
+    const sh = sheet(game.el, '📜 Journal');
+    const list = h('div', { class: 'list' });
+    for (const e of game.state.log.slice().reverse().slice(0, 60)) list.append(h('div', { class: 'item', style: 'padding:8px 12px' }, h('div', { class: 'txt' }, h('small', {}, `Jour ${e.day + 1} · ${fmtTime(e.minute)}`), h('span', {}, e.text))));
+    sh.body.append(list);
+    return sh;
+  },
+
+  jobs(game, ctx) {
+    const s = simById(game.state, ctx.simId ?? game.state.selectedSim);
+    const hh = s ? householdOf(game.state, s) : game.household;
+    const sh = sheet(game.el, '💼 Offres d’emploi', { full: true });
+    if (!s || !hh) return sh;
+    const fromPaper = !game.state.objects.some((o) => (o.type === 'ordinateur' || o.type === 'pc-gamer' || o.type === 'telephone') && s.queue[0]?.objId === o.id);
+    const offers = fromPaper && hh.jobOffers.length ? hh.jobOffers.map((id) => CAREERS_BY_ID[id]).filter(Boolean) : CAREERS;
+    sh.body.append(h('p', { class: 'muted', style: 'margin-top:0' }, fromPaper && hh.jobOffers.length ? 'Les petites annonces du jour (le journal change chaque jour). Sur ordinateur, toutes les offres sont visibles.' : `Toutes les offres de Balouville pour ${s.firstName}.`));
+    for (const c of offers) {
+      const lvl = c.levels[0];
+      const ok = c.minStage.includes(s.stage as 'ado');
+      sh.body.append(h('div', { class: 'item' },
+        h('div', { class: 'emo' }, c.icon),
+        h('div', { class: 'txt' }, h('b', {}, `${lvl.title} — ${c.name}`), h('small', {}, `${c.desc} ${c.start}h→${c.start + c.hours}h, ${days(c.days)}. ${lvl.salary} §/jour. Compétence : ${SKILLS.find((x) => x.id === c.skill)?.label}.`)),
+        h('button', { class: 'btn small', disabled: !ok || s.job?.careerId === c.id, onclick: () => {
+          const err = takeJob(game.state, s.id, c.id);
+          if (err) toast(err, 'alerte');
+          sh.close();
+        } }, ok ? (s.job?.careerId === c.id ? 'Actuel' : 'Postuler') : 'Âge'),
+      ));
+    }
+    return sh;
+  },
+
+  store(game, ctx) {
+    const hh = game.household;
+    const delivery = !!ctx.delivery;
+    const sh = sheet(game.el, delivery ? '🛒 BalouMarché — livraison' : '🏪 BalouMarché', { full: true, cls: 'store' });
+    const cart: Record<string, number> = {};
+    const s = simById(game.state, ctx.simId ?? '');
+    const total = () => Object.entries(cart).reduce((a, [id, n]) => a + PRODUCTS_BY_ID[id].price * n, 0) + (delivery ? 15 : 0);
+    const totalEl = h('b', { style: 'flex:1;font-size:17px' });
+    const pay = h('button', { class: 'btn sun', 'data-testid': 'pay' }, 'Payer');
+    const upd = () => {
+      totalEl.textContent = `Total : ${fmtMoney(total())}${delivery ? ' (livraison 15 §)' : ''} · Solde ${fmtMoney(hh.money)}`;
+      pay.disabled = total() > hh.money || !Object.values(cart).some((n) => n > 0);
+    };
+    sh.body.append(h('div', { class: 'store-head' }), h('p', { style: 'margin-top:0' }, s ? `${s.firstName} pousse son caddie dans les rayons…` : 'Choisissez vos produits.'));
+    const aisles: [string, string][] = [['nourriture', '🥖 Rayon alimentation'], ['boisson', '🧃 Rayon boissons'], ['loisir', '🎲 Rayon loisirs']];
+    const favs = new Set(game.members().map((m) => m.tastes.food));
+    for (const [kind, title] of aisles) {
+      const shelf = h('div', { class: 'shelf' });
+      for (const p of PRODUCTS.filter((x) => x.kind === kind)) {
+        const q = h('b', {}, '0');
+        shelf.append(h('div', { class: `product ${p.tasteMatch && favs.has(p.tasteMatch) ? 'fav' : ''}` },
+          h('span', { class: 'emo' }, p.icon), p.name, h('div', { class: 'pr' }, `${p.price} §`), h('small', { class: 'muted' }, `${p.portions} portions`),
+          h('div', { class: 'qty' },
+            h('button', { 'aria-label': `Retirer ${p.name}`, onclick: () => { cart[p.id] = Math.max(0, (cart[p.id] ?? 0) - 1); q.textContent = String(cart[p.id]); upd(); } }, '−'),
+            q,
+            h('button', { 'aria-label': `Ajouter ${p.name}`, onclick: () => { cart[p.id] = (cart[p.id] ?? 0) + 1; q.textContent = String(cart[p.id]); upd(); } }, '+'),
+          ),
+        ));
+      }
+      sh.body.append(h('div', { class: 'aisle' }, h('h3', {}, title), shelf));
+    }
+    pay.addEventListener('click', () => {
+      const err = buyGroceries(game.state, hh.id, cart, delivery);
+      if (err) return toast(err, 'alerte');
+      toast('Merci de votre visite ! Les provisions sont dans le frigo.', 'argent');
+      sh.close();
+    });
+    sh.body.append(h('div', { class: 'cart-bar' }, '🛒', totalEl, pay));
+    upd();
+    return sh;
+  },
+
+  pets(game) {
+    const hh = game.household;
+    const sh = sheet(game.el, '🐾 Refuge de Balouville');
+    let species: (typeof PET_SPECIES)[number] = PET_SPECIES[0];
+    let color: string = species.colors[0];
+    const name = h('input', { class: 'input', value: pick(PET_NAMES), maxlength: 14, 'aria-label': 'Nom de l’animal' });
+    const preview = h('div', { style: 'width:160px;height:120px;margin:0 auto' });
+    const body = h('div');
+    const render = () => {
+      preview.innerHTML = petSVG(species.id, color);
+      body.innerHTML = '';
+      body.append(
+        h('div', { class: 'chips' }, ...PET_SPECIES.map((sp) => h('button', { class: `chip ${sp.id === species.id ? 'on' : ''}`, onclick: () => { species = sp; color = sp.colors[0]; render(); } }, `${sp.icon} ${sp.label} · ${sp.price} §`))),
+        h('div', { style: 'height:10px' }),
+        h('div', { class: 'swatches' }, ...species.colors.map((c) => h('button', { class: `swatch ${c === color ? 'on' : ''}`, style: `background:${c}`, 'aria-label': c, onclick: () => { color = c; render(); } }))),
+      );
+    };
+    render();
+    sh.body.append(preview, body, h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, 'Nom'), name),
+      h('button', { class: 'btn block sun', onclick: () => {
+        const err = adoptPet(game.state, hh.id, species.id, name.value.trim(), color, species.price);
+        if (err) return toast(err, 'alerte');
+        sh.close();
+      } }, 'Adopter'));
+    return sh;
+  },
+
+  neighbors(game) {
+    const sh = sheet(game.el, '📞 Voisinage');
+    const s = game.selected;
+    sh.body.append(h('p', { class: 'muted', style: 'margin-top:0' }, 'Invitez un voisin à passer. Discutez, devenez amis… voire plus, et proposez-lui d’emménager !'));
+    for (const n of game.state.neighbors) {
+      const r = s ? game.state.relationships[[s.id, n.id].sort().join('|')] : undefined;
+      sh.body.append(h('div', { class: 'item' },
+        h('div', { style: 'width:52px;height:52px;border-radius:50%;overflow:hidden;background:#dff3ef;flex:0 0 auto' }, svgEl(portraitSVG(n.appearance, n.stage))),
+        h('div', { class: 'txt' }, h('b', {}, `${n.firstName} ${n.lastName}`), h('small', {}, `${n.age} ans · ${n.address}${r ? ` · ${relStatus(r)}` : ''}`)),
+        h('button', { class: 'btn small', onclick: () => {
+          const err = inviteNeighbor(game.state, n.id);
+          if (err) return toast(err, 'alerte');
+          sh.close();
+        } }, 'Inviter'),
+      ));
+    }
+    return sh;
+  },
+
+  immeuble(game) {
+    const sh = sheet(game.el, '🏢 Familles de la résidence');
+    const render = () => {
+      sh.body.innerHTML = '';
+      for (const hh of game.state.households) {
+        const n = game.state.sims.filter((s) => s.householdId === hh.id).length;
+        sh.body.append(h('div', { class: 'item' },
+          h('div', { class: 'emo' }, hh.id === game.household.id ? '⭐' : '🏠'),
+          h('div', { class: 'txt' }, h('b', {}, `Famille ${hh.name}`), h('small', {}, `${hh.zone?.label ?? 'Maison'} · ${n} habitant(s) · ${fmtMoney(hh.money)}`)),
+          hh.id === game.household.id ? h('span', { class: 'muted' }, 'Active') : h('button', { class: 'btn small', onclick: () => { game.switchHousehold(hh.id); sh.close(); } }, 'Jouer'),
+        ));
+      }
+      const free = apartmentFree(game.state);
+      if (free.length) {
+        sh.body.append(h('p', { class: 'muted' }, `${free.length} appartement(s) libre(s).`),
+          h('button', { class: 'btn block sun', onclick: () => {
+            sh.close();
+            const ed = sheet(game.el, 'Nouvelle famille', { full: true });
+            familyEditor(ed.body, {
+              maxFamilies: 1,
+              title: 'Nouvelle famille',
+              submitLabel: '✔ Emménager',
+              onCancel: () => ed.close(),
+              onSubmit: (fams) => {
+                const nh = moveInApartment(game.state, { name: fams[0].name, members: fams[0].members });
+                if (!nh) return toast('Plus d’appartement libre', 'alerte');
+                ed.close();
+                game.world.structureDirty = true;
+                game.switchHousehold(nh.id);
+                toast(`Bienvenue à la famille ${nh.name} !`, 'social');
+              },
+            });
+          } }, '➕ Faire emménager une famille'));
+      }
+    };
+    render();
+    return sh;
+  },
+
+  menu(game) {
+    const sh = sheet(game.el, 'Menu');
+    sh.body.append(
+      h('div', { class: 'list' },
+        h('button', { class: 'btn block', onclick: () => { game.save(false); sh.close(); } }, '💾 Sauvegarder'),
+        h('button', { class: 'btn block light', onclick: () => { game.world.highWalls = !game.world.highWalls; game.world.structureDirty = true; sh.close(); } }, game.world.highWalls ? '🧱 Murs coupés' : '🧱 Murs pleins'),
+        h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'journal'); } }, '📜 Journal des événements'),
+        game.state.lot.kind === 'immeuble' ? h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'immeuble'); } }, '🏢 Familles de la résidence') : '',
+        h('button', { class: 'btn block light', onclick: () => { sh.close(); help(game); } }, '❓ Aide'),
+        h('button', { class: 'btn block coral', onclick: () => { sh.close(); game.quit(); } }, '🚪 Sauvegarder et quitter'),
+      ),
+      h('p', { class: 'muted', style: 'text-align:center;font-size:13px' }, `${game.state.lot.name} · jour ${game.state.time.day + 1} · ${WEEKDAYS[game.state.time.day % 7]}`),
+    );
+    return sh;
+  },
+};
+
+function petRow(p: Pet) {
+  return h('div', { class: 'item' },
+    h('div', { style: 'width:60px;height:45px', html: petSVG(p.species, p.color) }),
+    h('div', { class: 'txt' }, h('b', {}, p.name),
+      h('div', { style: 'display:grid;grid-template-columns:22px 1fr;gap:4px;align-items:center' }, h('span', {}, '🦴'), bar(p.needs.faim), h('span', {}, '❤️'), bar(p.needs.affection, '#ef476f'))),
+  );
+}
+
+function help(game: Game) {
+  const sh = sheet(game.el, 'Aide');
+  const tips = [
+    ['Contrôles', 'Touchez un objet ou un sim pour ouvrir la roue d’actions. Touchez le sol pour vous déplacer. Glissez pour bouger la vue, pincez ou double-touchez pour zoomer.'],
+    ['Besoins', 'Faim, soif, énergie, hygiène, distraction et social. Les sims s’occupent d’eux-mêmes quand vous ne leur donnez pas d’ordre, mais pas toujours au mieux !'],
+    ['Argent', 'Trouvez un emploi (boîte aux lettres, ordinateur, téléphone). Les compétences permettent aussi de vendre des toiles, sculptures, romans, applis…'],
+    ['Construction', 'Outil « Pièce » : glissez pour poser sol + murs d’un coup. Ajoutez portes et fenêtres en touchant un mur. Les étages et le grenier se posent au-dessus d’un sol ou d’un mur ; reliez-les avec un escalier (mode Achat → Construction).'],
+    ['Temps', 'Le temps s’arrête quand le jeu est fermé ou en mode Construction/Achat. Quand toute la famille dort ou travaille, utilisez l’avance rapide.'],
+    ['Personnalité', 'Un sim heureux devient de plus en plus gentil. Un sim délaissé devient agressif et cherche la bagarre.'],
+  ];
+  for (const [t, d] of tips) sh.body.append(h('div', { class: 'sectitle' }, t), h('p', { style: 'margin:0' }, d));
+}

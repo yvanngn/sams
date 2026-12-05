@@ -94,7 +94,7 @@ export const ACTIONS: Record<string, ActionDef> = Object.fromEntries(
     A({ id: 'commander', label: 'Commander des courses', icon: '🛒', duration: 10, spot: 'adjacent', anim: 'type' }),
     A({ id: 'adopter', label: 'Adopter un animal', icon: '🐾', duration: 10, spot: 'adjacent', anim: 'type' }),
     A({ id: 'inviter', label: 'Inviter un voisin', icon: '📞', duration: 10, spot: 'adjacent', anim: 'type' }),
-    A({ id: 'aller-courses', label: 'Aller au magasin', icon: '🏪', duration: 5, spot: 'adjacent', anim: 'idle' }),
+    A({ id: 'aller-courses', label: 'Aller au BalouMarché', icon: '🏪', duration: 5, spot: 'adjacent', anim: 'idle' }),
     A({ id: 'conduire', label: 'Faire un tour en voiture', icon: '🚗', duration: 60, spot: 'adjacent', anim: 'drive', effects: { distraction: 1.6 } }),
     A({ id: 'reparer', label: 'Entretenir', icon: '🛠️', duration: 30, spot: 'adjacent', anim: 'build', skill: 'bricolage', skillRate: 0.8 }),
 

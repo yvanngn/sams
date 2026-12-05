@@ -1,0 +1,10 @@
+{
+  "name": "Les Sam's",
+  "short_name": "Les Sam's",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1b2a41",
+  "theme_color": "#1b2a41",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

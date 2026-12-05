@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "types": ["vite/client"], "paths": { "@sams/shared": ["../shared/src/index.ts"] } },
+  "include": ["src"]
+}

@@ -1,0 +1,60 @@
+import './style.css';
+import { session, api } from './api';
+import { landingScreen } from './screens/landing';
+import { loginScreen } from './screens/login';
+import { savesScreen } from './screens/saves';
+import { cityScreen } from './screens/city';
+import { casScreen } from './screens/cas';
+import { clear, h } from './ui/dom';
+import type { GameState } from '@sams/shared';
+
+export const root = document.getElementById('app')!;
+
+let cleanup: (() => void) | null = null;
+
+export function show(render: (el: HTMLElement) => void | (() => void)) {
+  cleanup?.();
+  cleanup = null;
+  clear(root);
+  const r = render(root);
+  if (typeof r === 'function') cleanup = r;
+}
+
+export const nav = {
+  landing: () => show(landingScreen),
+  login: () => show(loginScreen),
+  saves: () => show(savesScreen),
+  city: () => show(cityScreen),
+  cas: (lotId: string) => show((el) => casScreen(el, lotId)),
+  game: async (saveId: number, state?: GameState, revision?: number) => {
+    show((el) => {
+      el.append(h('div', { class: 'loading' }, h('div', { class: 'spinner' }), 'Chargement de Balouville…'));
+    });
+    const { startGame } = await import('./game/game');
+    let st = state;
+    let rev = revision;
+    if (!st) {
+      try {
+        const r = await api.loadSave(saveId);
+        st = r.state;
+        rev = r.revision;
+      } catch (e) {
+        alert((e as Error).message);
+        return nav.saves();
+      }
+    }
+    show((el) => startGame(el, saveId, st!, rev ?? 1));
+  },
+};
+
+// navigation « retour » du navigateur : on revient à la liste des parties
+window.addEventListener('popstate', () => {
+  if (session.token) nav.saves();
+  else nav.landing();
+});
+
+nav.landing();
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  // pas de service worker : le jeu nécessite le serveur pour sauvegarder
+}

@@ -68,7 +68,7 @@ export const CATALOG: ObjDef[] = [
   { id: 'chaise-pliante', name: 'Chaise pliante', cat: 'camping', price: 25, tier: 0, w: 1, d: 1, actions: ['asseoir'], look: [b(0.25, 0.25, 0.5, 0.5, 0.45, 0.08, '$'), b(0.25, 0.25, 0.5, 0.08, 0.45, 0.6, '$'), b(0.3, 0.3, 0.05, 0.05, 0, 0.45, METAL), b(0.65, 0.65, 0.05, 0.05, 0, 0.45, METAL)], color: '#2a9d8f', colors: ['#2a9d8f', '#e9c46a', '#e63946'], desc: 'Légère et pas chère.' },
 
   // ——— Fixes
-  { id: 'boite-lettres', name: 'Boîte aux lettres', cat: 'jardin', price: 0, tier: 0, w: 1, d: 1, actions: ['courrier', 'journal'], look: [b(0.45, 0.45, 0.1, 0.1, 0, 1, WOOD_D), b(0.28, 0.35, 0.44, 0.3, 1, 0.4, '#d62828')], fx: ['mail'], fixed: true, desc: 'Courrier et petites annonces.' },
+  { id: 'boite-lettres', name: 'Boîte aux lettres', cat: 'jardin', price: 0, tier: 0, w: 1, d: 1, actions: ['courrier', 'journal', 'aller-courses'], look: [b(0.45, 0.45, 0.1, 0.1, 0, 1, WOOD_D), b(0.28, 0.35, 0.44, 0.3, 1, 0.4, '#d62828')], fx: ['mail'], fixed: true, desc: 'Courrier et petites annonces.' },
 
   // ——— Cuisine
   { id: 'frigo', name: 'Réfrigérateur Basique', cat: 'cuisine', price: 450, tier: 0, w: 1, d: 1, actions: ['manger', 'cuisiner', 'grignoter', 'boire'], look: [b(0.1, 0.15, 0.8, 0.7, 0, 2.3, '$')], fx: ['fridge'], color: WHITE, colors: [WHITE, '#d0d7de', '#e63946', '#2b2d42'], indoor: true, desc: 'Garde vos courses au frais.' },
