@@ -12,6 +12,7 @@ import { openPanel } from './panels';
 import { api, ApiError } from '../api';
 import { h, toast, sheet } from '../ui/dom';
 import { nav } from '../main';
+import { sound } from '../audio';
 
 export type Mode = 'vie' | 'construction' | 'achat';
 export const SPEEDS = [0, 1, 3, 10];
@@ -30,6 +31,12 @@ export class Game {
   disposed = false;
   private detach: (() => void)[] = [];
   hover: { x: number; y: number } | null = null;
+  private wasNight: boolean | null = null;
+
+  isNight() {
+    const m = this.state.time.minute;
+    return m >= 21 * 60 || m < 6 * 60;
+  }
 
   constructor(public el: HTMLElement, public saveId: number, public state: GameState, public revision: number) {}
 
@@ -78,11 +85,14 @@ export class Game {
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('pagehide', vis);
     this.detach.push(() => document.removeEventListener('visibilitychange', vis), () => window.removeEventListener('pagehide', vis));
+    sound.setMusic('vie');
     if (this.state.time.day === 0 && this.state.stats.playMinutes < 1) this.welcome();
   }
 
   dispose() {
     this.disposed = true;
+    sound.stopAmbience();
+    sound.setMusic('menu');
     closeWheel();
     this.detach.forEach((d) => d());
     this.world.destroy();
@@ -137,6 +147,12 @@ export class Game {
     this.world.frame(this.state, dt * (speed > 0 ? Math.min(2, 0.6 + speed * 0.15) : 1));
     this.world.drawOverlay(this.state, this.mode === 'vie' ? null : this.build.ghost, this.mode === 'vie' ? null : this.build.hoverTile);
     this.hud.update(dt);
+    const night = this.isNight();
+    if (night !== this.wasNight) {
+      this.wasNight = night;
+      sound.setAmbience(night);
+      if (this.mode === 'vie') sound.setMusic(night ? 'nuit' : 'vie');
+    }
     if (performance.now() - this.lastSave > 45_000 && this.dirty) this.save();
   }
 
@@ -148,6 +164,13 @@ export class Game {
       if (ev.type === 'toast') {
         if (ev.kind === 'info' && /Nouveau jour/.test(ev.text)) continue;
         toast(ev.text, ev.kind);
+      } else if (ev.type === 'sound') {
+        if (this.ultra && !['fanfare', 'mail', 'levelup'].includes(ev.id)) continue;
+        const sim = ev.simId ? simById(this.state, ev.simId) : undefined;
+        if (sim && sim.householdId !== this.household.id && !sim.visitor) continue;
+        const pitch = sim ? (sim.stage === 'enfant' ? 1.7 : sim.stage === 'ado' ? 1.3 : 1) * (sim.gender === 'femme' ? 1.25 : sim.gender === 'homme' ? 0.85 : 1.05) * (sim.stage === 'senior' ? 0.9 : 1) : 1;
+        if (ev.id === 'babble') sound.babble(pitch, 5 + Math.floor(Math.random() * 4));
+        else sound.play(ev.id, { pitch });
       } else if (ev.type === 'open') {
         if (ev.householdId !== this.household.id) continue;
         openPanel(this, ev.panel, { simId: ev.simId, delivery: ev.delivery });
@@ -241,6 +264,7 @@ export class Game {
     closeWheel();
     this.mode = m;
     this.build.setMode(m);
+    sound.setMusic(m === 'vie' ? (this.isNight() ? 'nuit' : 'vie') : 'construction');
     if (m !== 'vie') this.ultra = false;
     this.hud.refresh();
     this.save();

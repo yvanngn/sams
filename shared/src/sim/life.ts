@@ -214,18 +214,24 @@ export function actionIcon(q: ActionRun): string {
 /** avance la simulation de `minutes` minutes de jeu */
 export function tick(state: GameState, minutes: number) {
   let left = Math.min(minutes, 240);
+  // la carte d'occupation ne change pas pendant un tick : on la calcule une seule fois
+  let occ = buildOccupancy(state);
+  let objs = state.objects.length;
   while (left > 0) {
     const m = Math.min(1, left);
-    step(state, m);
+    if (state.objects.length !== objs) {
+      occ = buildOccupancy(state);
+      objs = state.objects.length;
+    }
+    step(state, m, occ);
     left -= m;
   }
 }
 
-function step(state: GameState, m: number) {
+function step(state: GameState, m: number, occ: Occupancy) {
   const before = state.time.minute;
   state.time.minute += m;
   state.stats.playMinutes += m;
-  const occ = buildOccupancy(state);
   // franchissements de minutes entières : événements horaires
   const fromMin = Math.floor(before);
   const toMin = Math.floor(state.time.minute);
@@ -270,6 +276,11 @@ function onMinute(state: GameState, minute: number, occ: Occupancy) {
       }
       if (minute === 8 * 60 && !sim.away && sim.queue[0]?.def === '__ecole') leaveFor(state, sim, 'ecole');
     }
+  }
+  // un voisin passe parfois dire bonjour en fin d'après-midi
+  if (minute === 17 * 60 && state.neighbors.length && !state.sims.some((s) => s.visitor) && Math.random() < (state.time.day < 2 ? 0.8 : 0.3)) {
+    const n = pick(state.neighbors.filter((x) => x.stage !== 'enfant'));
+    if (n) inviteNeighbor(state, n.id);
   }
   // libre arbitre des visiteurs : départ
   for (const v of state.sims.filter((s) => s.visitor)) {
@@ -334,6 +345,7 @@ function returnHome(state: GameState, sim: Sim) {
       sim.job.level += 1;
       sim.job.performance = 45;
       addMoodlet(state, sim, 'promo', 'Promotion !', 20, 24 * 60);
+      emit(state, { type: 'sound', id: 'fanfare' });
       sendMail(state, h.id, c.name, `Promotion de ${sim.firstName} !`, `Félicitations ${fullName(sim)} ! Vous devenez ${next.title}. Votre nouveau salaire : ${next.salary} § par jour.`);
       log(state, `🎉 ${sim.firstName} est promu(e) ${next.title} !`, 'travail');
     } else if (next && sim.job.performance >= 85 && skill < next.skill) {
@@ -367,7 +379,8 @@ function carQuality(state: GameState, sim: Sim) {
   return cars.reduce((a, o) => Math.max(a, CATALOG_BY_ID[o.type].quality ?? 1), 0);
 }
 
-export function earn(state: GameState, h: Household, amount: number) {
+export function earn(state: GameState, h: Household, amount: number, silent = false) {
+  if (!silent) emit(state, { type: 'sound', id: 'coin' });
   const beforeTier = tierForEarned(h.earnedTotal);
   h.money += amount;
   h.earnedTotal += amount;
@@ -380,6 +393,7 @@ export function earn(state: GameState, h: Household, amount: number) {
 }
 
 export function sendMail(state: GameState, householdId: string, from: string, subject: string, body: string, offerCareer?: string) {
+  emit(state, { type: 'sound', id: 'mail' });
   state.mail.push({ id: uid(state, 'm'), day: state.time.day, from, subject, body, read: false, householdId, offerCareer });
   if (state.mail.length > 80) state.mail.splice(0, state.mail.length - 80);
 }
@@ -681,7 +695,7 @@ function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | 
   }
   // utilitaires : ouvrent une fenêtre de l'interface
   if (h) {
-    const open = (panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors', delivery?: boolean) => emit(state, { type: 'open', panel, simId: sim.id, householdId: h.id, delivery });
+    const open = (panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe', delivery?: boolean) => emit(state, { type: 'open', panel, simId: sim.id, householdId: h.id, delivery });
     switch (q.def) {
       case 'courrier':
         open('mail');
@@ -699,12 +713,16 @@ function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | 
       case 'inviter':
         open('neighbors');
         break;
+      case 'changer-tenue':
+        open('wardrobe');
+        break;
       case 'aller-courses':
         leaveFor(state, sim, 'courses', 60);
         open('store', false);
         return;
       case 'conduire':
         log(state, `${sim.firstName} part faire un tour en voiture.`, 'info');
+        emit(state, { type: 'sound', id: 'car' });
         leaveFor(state, sim, 'balade', 90);
         return;
     }
@@ -734,7 +752,15 @@ function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | 
   }
   q.started = true;
   bubble(state, sim, def.icon, Math.min(def.duration, 30));
+  const snd = ANIM_SOUND[def.anim];
+  if (snd) emit(state, { type: 'sound', id: snd, simId: sim.id });
 }
+
+const ANIM_SOUND: Record<string, string> = {
+  eat: 'eat', drink: 'drink', shower: 'shower', sleep: 'sleep', talk: 'babble', laugh: 'laugh', fight: 'fight', music: 'music',
+  paint: 'paint', type: 'type', build: 'tools', sculpt: 'tools', cook: 'tools', dance: 'dance', juggle: 'juggle', hug: 'love', kiss: 'love',
+  pet: 'pet', play: 'laugh', toilet: 'door', exercise: 'dance',
+};
 
 function takePantry(h: Household, kind: 'nourriture' | 'boisson', fav: string): string | null {
   const avail = Object.entries(h.pantry).filter(([p, n]) => n > 0 && PRODUCTS_BY_ID[p]?.kind === kind);
@@ -778,6 +804,7 @@ function socialOutcome(state: GameState, sim: Sim, other: Sim, def: ActionDef): 
     bubble(state, sim, '💔', 20);
     bubble(state, other, '😒', 20);
     log(state, `${other.firstName} n'a pas apprécié : « ${def.label} »`, 'social');
+    emit(state, { type: 'sound', id: 'sad' });
     r.statut = relStatus(r);
     return false;
   }
@@ -787,6 +814,7 @@ function socialOutcome(state: GameState, sim: Sim, other: Sim, def: ActionDef): 
   if (def.id === 'demander-couple') {
     r.together = true;
     log(state, `💞 ${sim.firstName} et ${other.firstName} sont en couple !`, 'social');
+    emit(state, { type: 'sound', id: 'fanfare' });
     addMoodlet(state, sim, 'couple', 'En couple !', 15, 1440);
     addMoodlet(state, other, 'couple', 'En couple !', 15, 1440);
   }
@@ -841,6 +869,7 @@ function doAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef, m: n
     const next = Math.min(10, cur + gain);
     if (Math.floor(next) > Math.floor(cur)) {
       log(state, `⭐ ${sim.firstName} atteint le niveau ${Math.floor(next)} en ${def.skill} !`, 'info');
+      emit(state, { type: 'sound', id: 'levelup' });
       bubble(state, sim, '⭐', 30);
     }
     sim.skills[def.skill] = next;
@@ -853,7 +882,7 @@ function doAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef, m: n
       const add = (def.incomePerHourPerLevel * lvl * m) / 60;
       const total = acc + add;
       if (obj) (obj.data ??= {}).acc = total % 1;
-      if (total >= 1) earn(state, h, Math.floor(total));
+      if (total >= 1) earn(state, h, Math.floor(total), true);
     }
   }
   const full = def.untilFull && sim.needs[def.untilFull] >= 99.5 && q.progress > 4;
@@ -911,6 +940,15 @@ function autonomy(state: GameState, sim: Sim, occ: Occupancy) {
     if (tryNeed(state, sim, need, occ)) return;
     if (need === 'distraction') {
       queueAction(state, sim.id, sim.skills.jonglage > 2 ? 'jongler' : 'danser', { kind: 'self' }, { auto: true });
+      return;
+    }
+  }
+  // s'occuper des animaux affamés
+  const hh = householdOf(state, sim);
+  if (hh && !sim.visitor && sim.stage !== 'enfant') {
+    const hungry = hh.pets.find((p) => p.needs.faim < 30 && p.pos.l === sim.pos.l && !state.sims.some((o) => o.queue.some((q) => q.petId === p.id)));
+    if (hungry && hh.money >= 3) {
+      queueAction(state, sim.id, 'nourrir-animal', { kind: 'pet', id: hungry.id }, { auto: true });
       return;
     }
   }
@@ -1152,6 +1190,7 @@ export function inviteNeighbor(state: GameState, neighborId: string): string | n
   };
   state.sims.push(s);
   log(state, `🚪 ${n.firstName} ${n.lastName} arrive pour une visite !`, 'social');
+  emit(state, { type: 'sound', id: 'door' });
   return null;
 }
 

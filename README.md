@@ -12,6 +12,7 @@ Stack : TypeScript, PixiJS 8, Fastify 5, Drizzle ORM, PostgreSQL.
 
 - `DEPLOY.md` explique comment déployer et développer en local.
 - `DECISIONS.md` liste les choix de conception.
+- `MANUEL.md` est le manuel du joueur, `ROADMAP.md` la feuille de route.
 
 ## Structure
 - `shared/` : données du jeu et moteur de simulation (testés en unitaire)

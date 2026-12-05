@@ -57,6 +57,8 @@ export async function tapTile(page: Page, x: number, y: number, l = 0) {
 export async function tapObject(page: Page, type: string) {
   const p = await evalGame(page, (g, t: string) => {
     const o = g.state.objects.find((ob) => ob.type === t)!;
+    // éloigner les sims de l'objet pour ne pas les toucher par erreur
+    for (const s of g.state.sims) if (Math.abs(s.pos.x - o.x) + Math.abs(s.pos.y - o.y) < 3 && !s.queue.length) s.pos = { x: (o.x + 4) % (g.state as any).lot.w + 0.5, y: Math.min((g.state as any).lot.h - 2, o.y + 3) + 0.5, l: 0 };
     (g.world as any).centerOn(o.x + 0.5, o.y + 0.5, o.l); (g.world as any).cam.y -= (g.world as any).app.screen.height * 0.15;
     return g.world.tileToScreen(o.x + 0.5, o.y + 0.5, o.l);
   }, type);

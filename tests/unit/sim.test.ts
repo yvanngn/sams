@@ -210,3 +210,35 @@ describe('construction et achat', () => {
     }
   });
 });
+
+describe('performances et nouveautés', () => {
+  it('7 jours de simulation avec 8 sims restent rapides', () => {
+    const g = game('colline-1', 8);
+    adoptPet(g, g.households[0].id, 'chien', 'Rex', '#c68642', 250);
+    const t0 = performance.now();
+    for (let i = 0; i < 7 * 24 * 4; i++) tick(g, 15);
+    const ms = performance.now() - t0;
+    expect(g.time.day).toBe(7);
+    expect(ms).toBeLessThan(8000);
+  });
+
+  it('les sims nourrissent un animal affamé', () => {
+    const g = game();
+    const h = g.households[0];
+    adoptPet(g, h.id, 'chat', 'Minou', '#ff9f1c', 150);
+    h.pets[0].needs.faim = 10;
+    for (let i = 0; i < 120; i++) tick(g, 1);
+    expect(h.pets[0].needs.faim).toBeGreaterThan(50);
+  });
+
+  it('la garde-robe ouvre l’éditeur de tenue', () => {
+    const g = game();
+    const sim = g.sims[0];
+    const val = g.objects.find((o) => o.type === 'jerrican')!;
+    g.objects.push({ id: 'oval', type: 'valise', x: val.x, y: Math.max(0, val.y - 2), l: 0, rot: 0 });
+    queueAction(g, sim.id, 'changer-tenue', { kind: 'obj', id: 'oval' });
+    g.pending = [];
+    for (let i = 0; i < 30; i++) tick(g, 0.5);
+    expect(g.pending?.some((e) => e.type === 'open' && e.panel === 'wardrobe')).toBe(true);
+  });
+});

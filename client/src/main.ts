@@ -7,6 +7,10 @@ import { cityScreen } from './screens/city';
 import { casScreen } from './screens/cas';
 import { clear, h } from './ui/dom';
 import type { GameState } from '@sams/shared';
+import { installUiSounds, sound } from './audio';
+
+installUiSounds();
+sound.setMusic('menu');
 
 export const root = document.getElementById('app')!;
 

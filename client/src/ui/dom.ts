@@ -90,6 +90,7 @@ export function sheet(parent: HTMLElement, title: string, opts: { full?: boolean
     else el.style.transform = '';
   });
   parent.append(back, el);
+  import('../audio').then((m) => m.sound.play('open'));
   return { el, body, close, setTitle: (t) => (titleEl.textContent = t) };
 }
 

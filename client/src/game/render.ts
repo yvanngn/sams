@@ -37,6 +37,31 @@ export function paint(g: Graphics, shapes: Shape[], dx = 0, dy = 0) {
   }
 }
 
+/** maison décorative du voisinage */
+function houseShapes(x: number, y: number, w: number, d: number, wall: string, roof: string): Shape[] {
+  const out: Shape[] = [];
+  const H = 2.2;
+  out.push({ k: 'poly', pts: [iso(x, y).x, iso(x, y).y, iso(x + w, y).x, iso(x + w, y).y, iso(x + w, y + d).x, iso(x + w, y + d).y, iso(x, y + d).x, iso(x, y + d).y], fill: '#000000', alpha: 0.12 });
+  out.push(...boxShapes({ x, y, z: 0, w, d, h: H }, wall));
+  // toit à deux pans (faîtage selon x)
+  const ridge = H + 1.4;
+  const a = iso(x, y, H), b = iso(x + w, y, H), c = iso(x + w, y + d, H), dd = iso(x, y + d, H);
+  const r1 = iso(x, y + d / 2, ridge), r2 = iso(x + w, y + d / 2, ridge);
+  out.push({ k: 'poly', pts: [a.x, a.y, b.x, b.y, r2.x, r2.y, r1.x, r1.y], fill: shade(roof, 0.1), stroke: shade(roof, -0.4) });
+  out.push({ k: 'poly', pts: [b.x, b.y, c.x, c.y, r2.x, r2.y], fill: shade(roof, -0.25), stroke: shade(roof, -0.4) });
+  out.push({ k: 'poly', pts: [dd.x, dd.y, c.x, c.y, r2.x, r2.y, r1.x, r1.y], fill: roof, stroke: shade(roof, -0.4) });
+  // fenêtres et porte sur la façade (+y)
+  for (let i = 0; i < Math.floor(w); i++) {
+    const fx = x + 0.3 + i;
+    const p1 = iso(fx, y + d + 0.01, 1.2), p2 = iso(fx + 0.45, y + d + 0.01, 1.2), p3 = iso(fx + 0.45, y + d + 0.01, 1.8), p4 = iso(fx, y + d + 0.01, 1.8);
+    out.push({ k: 'poly', pts: [p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, p4.x, p4.y], fill: '#bfe3ff', stroke: '#ffffff' });
+  }
+  const dx = x + w / 2 - 0.25;
+  const q1 = iso(dx, y + d + 0.01, 0), q2 = iso(dx + 0.5, y + d + 0.01, 0), q3 = iso(dx + 0.5, y + d + 0.01, 0.95), q4 = iso(dx, y + d + 0.01, 0.95);
+  out.push({ k: 'poly', pts: [q1.x, q1.y, q2.x, q2.y, q3.x, q3.y, q4.x, q4.y], fill: '#8b5a2b' });
+  return out;
+}
+
 const POSE_FOR_ANIM: Record<string, Pose | Pose[]> = {
   idle: 'stand', sit: 'sit', sleep: 'sleep', eat: ['work', 'sit'], drink: 'work', shower: ['armsUp', 'stand'], dance: ['armsUp', 'walkA', 'armsUp', 'walkB'],
   talk: ['talk', 'stand'], paint: ['work', 'stand'], music: ['work', 'talk'], type: ['work', 'work', 'stand'], juggle: ['armsUp', 'work'], fight: ['armsUp', 'work', 'walkA'],
@@ -51,6 +76,10 @@ export class World {
   app = new Application();
   cam = new Container();
   ground = new Graphics();
+  groundLayer = new Container();
+  private groundCached = false;
+  clouds = new Graphics();
+  private moodCache = new Map<string, { v: number; t: number }>();
   entities = new Container();
   overlay = new Graphics();
   lights = new Container();
@@ -71,11 +100,14 @@ export class World {
   private lastNightAlpha = -1;
 
   async init(el: HTMLElement) {
-    await this.app.init({ resizeTo: el, antialias: true, background: '#79b86f', resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
+    await this.app.init({ resizeTo: el, antialias: true, background: '#79b86f', resolution: Math.min(matchMedia('(pointer: coarse)').matches ? 1.75 : 2, window.devicePixelRatio || 1), autoDensity: true, powerPreference: 'high-performance' });
     el.appendChild(this.app.canvas);
     this.entities.sortableChildren = true;
     this.lights.blendMode = 'add';
-    this.cam.addChild(this.ground, this.entities, this.lights, this.overlay);
+    this.groundLayer.addChild(this.ground);
+    this.cam.addChild(this.groundLayer, this.entities, this.clouds, this.lights, this.overlay);
+    // mobile : on limite la fréquence d'affichage pour économiser la batterie
+    if (matchMedia('(pointer: coarse)').matches) this.app.ticker.maxFPS = 50;
     this.app.stage.addChild(this.cam, this.night);
   }
 
@@ -128,39 +160,88 @@ export class World {
   // ——— construction de la scène
   private drawGround(state: GameState) {
     const g = this.ground;
+    if (this.groundCached) {
+      this.groundLayer.cacheAsTexture(false);
+      this.groundCached = false;
+    }
     g.clear();
     const { w, h } = state.lot;
-    const pad = 8;
+    const pad = 9;
     const basement = this.viewLevel < 0;
-    // environs
+    const hash = (x: number, y: number) => {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return n - Math.floor(n);
+    };
+    const diamond = (x: number, y: number, c: string, a = 1) => {
+      const p = iso(x, y);
+      g.poly([p.x, p.y, p.x + TW / 2, p.y + TH / 2, p.x, p.y + TH, p.x - TW / 2, p.y + TH / 2]).fill({ color: c, alpha: a });
+    };
     for (let x = -pad; x < w + pad; x++) {
-      for (let y = -pad; y < h + pad + 3; y++) {
+      for (let y = -pad; y < h + pad + 6; y++) {
         const inside = x >= 0 && y >= 0 && x < w && y < h;
-        const road = y >= h + 1 && y <= h + 2;
         const walk = y === h;
+        const road = y >= h + 1 && y <= h + 2;
+        const walk2 = y === h + 3;
+        const r = hash(x, y);
         let c: string;
-        if (basement) c = inside ? ((x + y) % 2 ? '#6b5240' : '#735845') : '#4a3a2e';
-        else if (road) c = '#5d6470';
-        else if (walk) c = (x % 2 ? '#c9c4bb' : '#d2cdc4');
-        else if (inside) c = (x + y) % 2 ? '#7cc36f' : '#86ca78';
-        else c = (x + y) % 2 ? '#93c987' : '#9ccf90';
-        const p = iso(x, y);
-        g.poly([p.x, p.y, p.x + TW / 2, p.y + TH / 2, p.x, p.y + TH, p.x - TW / 2, p.y + TH / 2]).fill(c);
-        if (road && y === h + 1 && x % 3 === 0 && !basement) {
-          const q = iso(x + 0.2, y + 0.95);
-          const r = iso(x + 0.8, y + 0.95);
-          g.moveTo(q.x, q.y).lineTo(r.x, r.y).stroke({ color: '#f3f3f3', width: 2 });
+        if (basement) c = inside ? shade('#6f5543', (r - 0.5) * 0.12) : '#3e3128';
+        else if (road) c = shade('#545b67', (r - 0.5) * 0.06);
+        else if (walk || walk2) c = (x % 2 ? '#cfc9bf' : '#d8d2c8');
+        else if (inside) c = shade('#7fc571', (r - 0.5) * 0.09 + ((x + y) % 2 ? 0 : 0.025));
+        else c = shade('#97cd8a', (r - 0.5) * 0.08 + ((x + y) % 2 ? 0 : 0.02));
+        diamond(x, y, c);
+        if (basement) continue;
+        // touffes d'herbe et fleurs
+        if (!road && !walk && !walk2 && r > 0.72) {
+          const q = iso(x + 0.3 + r * 0.4, y + 0.6 - r * 0.3);
+          if (r > 0.94) {
+            const fc = ['#ffffff', '#ffd166', '#ef476f', '#c77dff'][Math.floor(r * 1000) % 4];
+            g.circle(q.x, q.y - 2, 2.2).fill(fc);
+            g.circle(q.x + 5, q.y + 1, 1.8).fill(fc);
+          } else {
+            g.moveTo(q.x - 3, q.y).lineTo(q.x - 1, q.y - 5).lineTo(q.x + 1, q.y).lineTo(q.x + 3, q.y - 4).lineTo(q.x + 4, q.y).stroke({ color: '#4f9d4a', width: 1.2, alpha: 0.7 });
+          }
+        }
+        // bordure de trottoir
+        if (walk || walk2) {
+          const a = iso(x, walk ? y + 1 : y);
+          const b = iso(x + 1, walk ? y + 1 : y);
+          g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ color: '#a39d93', width: 2 });
+        }
+        // marquage au sol
+        if (y === h + 2 && x % 2 === 0) {
+          const q = iso(x + 0.15, y);
+          const r2 = iso(x + 0.75, y);
+          g.moveTo(q.x, q.y).lineTo(r2.x, r2.y).stroke({ color: '#f2efe6', width: 2.2, alpha: 0.9 });
         }
       }
     }
-    // contour du terrain
-    const c0 = iso(0, 0), c1 = iso(w, 0), c2 = iso(w, h), c3 = iso(0, h);
-    g.poly([c0.x, c0.y, c1.x, c1.y, c2.x, c2.y, c3.x, c3.y]).stroke({ color: '#ffffff', width: 2, alpha: 0.55 });
-    // arbres décoratifs autour du terrain
-    if (!basement) {
-      const deco = [[-3, 2], [-2, 7], [w + 2, 3], [w + 3, 9], [-4, h - 2], [w + 2, h - 3], [4, -3], [w - 3, -4], [Math.floor(w / 2), -3]];
-      for (const [x, y] of deco) paint(g, objectShapes('arbre', 0), iso(x, y).x, iso(x, y).y);
+    // contour du terrain (pointillés)
+    const corners = [iso(0, 0), iso(w, 0), iso(w, h), iso(0, h), iso(0, 0)];
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i];
+      const b = corners[i + 1];
+      const n = 24;
+      for (let k = 0; k < n; k += 2) {
+        g.moveTo(a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n).lineTo(a.x + ((b.x - a.x) * (k + 1)) / n, a.y + ((b.y - a.y) * (k + 1)) / n);
+      }
+      g.stroke({ color: basement ? '#c9a27e' : '#ffffff', width: 2, alpha: 0.6 });
     }
+    if (!basement) {
+      // maisons voisines et arbres autour du terrain
+      const houses: [number, number, number, number, string, string][] = [
+        [-8, 1, 4, 4, '#f4e3c3', '#c0603a'], [-8, Math.max(7, h - 6), 4, 5, '#d9e8f5', '#5a6b8c'],
+        [w + 3, 0, 4, 4, '#fde2e4', '#8d5a97'], [w + 3, Math.max(6, h - 5), 5, 4, '#e8f0d8', '#b5651d'],
+        [1, -8, 5, 4, '#fff1d0', '#2a9d8f'], [w - 6, -8, 4, 4, '#e4e9f2', '#c0392b'],
+      ];
+      const trees = [[-3, 2], [-2, 7], [w + 1, 2], [w + 2, 9], [-4, h - 2], [w + 1, h - 3], [4, -2], [w - 3, -3], [Math.floor(w / 2), -3], [-2, -2], [w + 1, -1]];
+      const items: { z: number; draw: () => void }[] = [];
+      for (const [x, y, hw, hd, wc, rc] of houses) items.push({ z: x + y + hw / 2 + hd / 2, draw: () => paint(g, houseShapes(x, y, hw, hd, wc, rc)) });
+      for (const [x, y] of trees) items.push({ z: x + y + 1, draw: () => paint(g, objectShapes('arbre', 0), iso(x, y).x, iso(x, y).y) });
+      items.sort((a, b) => a.z - b.z).forEach((i) => i.draw());
+    }
+    this.groundLayer.cacheAsTexture({ resolution: Math.min(2, window.devicePixelRatio || 1), antialias: true });
+    this.groundCached = true;
   }
 
   private drawFloor(state: GameState, f: Floor) {
@@ -322,7 +403,7 @@ export class World {
     let v = this.sims.get(sim.id);
     if (v) return v;
     const c = new Container();
-    const shadow = new Graphics().ellipse(0, 0, 16, 7).fill({ color: '#000000', alpha: 0.22 });
+    const shadow = new Graphics();
     const sprite = new Sprite();
     sprite.anchor.set(0.5, 0.97);
     const marker = new Graphics();
@@ -370,7 +451,12 @@ export class World {
       const v = this.ensureSimView(sim);
       v.c.visible = visible;
       if (!visible) continue;
-      const mood = moodOf(state, sim);
+      let mc = this.moodCache.get(sim.id);
+      if (!mc || this.time - mc.t > 0.5) {
+        mc = { v: moodOf(state, sim), t: this.time };
+        this.moodCache.set(sim.id, mc);
+      }
+      const mood = mc.v;
       const { pose, anim, on } = this.poseFor(sim);
       const tex = this.simTexture(sim, pose, mood);
       if (tex) v.sprite.texture = tex;
@@ -414,6 +500,14 @@ export class World {
         v.fx.circle(-4, -84 - z * 16, 4).circle(4, -84 - z * 16, 4).fill({ color: '#ef476f', alpha: 1 - z });
         v.fx.poly([-8, -83 - z * 16, 8, -83 - z * 16, 0, -74 - z * 16]).fill({ color: '#ef476f', alpha: 1 - z });
       }
+      // ombre (+ anneau si sélectionné)
+      const isSel = sim.id === this.selectedSim;
+      if (v.key !== (isSel ? 'sel' : 'no')) {
+        v.key = isSel ? 'sel' : 'no';
+        v.shadow.clear().ellipse(0, 0, 16, 7).fill({ color: '#000000', alpha: 0.22 });
+        if (isSel) v.shadow.ellipse(0, 0, 21, 10).stroke({ color: '#ffffff', width: 2.5, alpha: 0.9 });
+      }
+      v.shadow.visible = anim !== 'sleep' || !on;
       // losange de sélection (couleur = humeur)
       v.marker.clear();
       if (sim.id === this.selectedSim) {
@@ -594,6 +688,22 @@ export class World {
     }
     this.updateActors(state);
     this.updateLighting(state);
+    this.drawClouds(state);
+  }
+
+  /** ombres de nuages qui glissent sur le quartier (jour seulement) */
+  private drawClouds(state: GameState) {
+    const g = this.clouds;
+    g.clear();
+    const m = state.time.minute;
+    if (this.viewLevel < 0 || m < 7 * 60 || m > 19 * 60) return;
+    const { w, h } = state.lot;
+    const span = w + h + 30;
+    for (let i = 0; i < 3; i++) {
+      const t = ((this.time * 0.25 + i * (span / 3)) % span) - 15;
+      const p = iso(t, h / 2 + (i - 1) * 6 - t * 0.3);
+      for (const [dx, dy, r] of [[0, 0, 70], [60, 10, 55], [-55, 12, 50]]) g.ellipse(p.x + dx, p.y + dy, r * 1.4, r * 0.6).fill({ color: '#0a2a1a', alpha: 0.045 });
+    }
   }
 
   simAt(state: GameState, sx: number, sy: number): Sim | undefined {

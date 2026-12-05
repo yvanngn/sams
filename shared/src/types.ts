@@ -211,8 +211,8 @@ export interface GameState {
 }
 
 export type GameEvent =
-  | { type: 'open'; panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors'; simId: string; delivery?: boolean; householdId: string }
+  | { type: 'open'; panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe'; simId: string; delivery?: boolean; householdId: string }
   | { type: 'toast'; text: string; kind?: LogEntry['kind'] }
-  | { type: 'sound'; id: string };
+  | { type: 'sound'; id: string; simId?: string };
 
 export interface LogEntry { day: number; minute: number; text: string; kind?: 'argent' | 'travail' | 'social' | 'info' | 'alerte' }

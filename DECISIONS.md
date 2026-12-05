@@ -25,5 +25,5 @@ Le cahier des charges laissait certains points ouverts : voici les choix faits, 
 
 ## Limites connues
 - Les graphismes sont procéduraux (pas de sprites dessinés à la main) : on peut les remplacer plus tard.
-- Pas de son.
+- Son entièrement synthétisé (Web Audio) : aucun fichier audio, réglable dans le menu.
 - Le libre arbitre est volontairement simple.

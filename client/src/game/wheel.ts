@@ -1,5 +1,6 @@
 // Roue d'actions radiale, adaptée au doigt.
 import { h, vibrate } from '../ui/dom';
+import { sound } from '../audio';
 
 export interface WheelOption { icon: string; label: string; enabled?: boolean; reason?: string; cls?: string; onClick: () => void }
 
@@ -14,6 +15,7 @@ export function showWheel(parent: HTMLElement, x: number, y: number, title: stri
   closeWheel();
   if (!options.length) return;
   vibrate(10);
+  sound.play('wheel');
   const back = h('div', { class: 'wheel-back' });
   const wheel = h('div', { class: 'wheel', role: 'menu', 'aria-label': title });
   const n = options.length;
@@ -51,10 +53,12 @@ export function showWheel(parent: HTMLElement, x: number, y: number, title: stri
       onclick: (e: Event) => {
         e.stopPropagation();
         if (o.enabled === false) {
+          sound.play('error');
           onToast?.(o.reason ?? 'Impossible pour le moment');
           return;
         }
         vibrate(8);
+        sound.play('click');
         close();
         current = null;
         o.onClick();

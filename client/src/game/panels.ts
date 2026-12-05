@@ -1,17 +1,18 @@
 // Panneaux d'information et fenêtres (emplois, magasin, courrier, voisins, animaux…).
 import { h, sheet, svgEl, bar, toast, confirmBox, type Sheet } from '../ui/dom';
-import { portraitSVG, petSVG } from '../ui/avatar';
+import { portraitSVG, petSVG, avatarSVG } from '../ui/avatar';
 import {
   NEEDS, SKILLS, CAREERS, CAREERS_BY_ID, PRODUCTS, PRODUCTS_BY_ID, PET_SPECIES, PET_NAMES, TIERS, tierForEarned,
   moodOf, absMinute, getRel, relStatus, takeJob, quitJob, buyGroceries, adoptPet, inviteNeighbor, fmtMoney, fmtTime,
-  WEEKDAYS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
+  WEEKDAYS, TOPS, BOTTOMS, ACCESSORIES, HAIR_STYLES, HAIR_COLORS, CLOTH_COLORS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
 } from '@sams/shared';
 import type { Game } from './game';
 import { familyEditor } from '../screens/cas';
+import { sound } from '../audio';
 
 export type PanelId =
   | 'sim' | 'competences' | 'travail' | 'relations' | 'famille' | 'courrier' | 'journal'
-  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble';
+  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble' | 'wardrobe';
 
 let open: Sheet | null = null;
 
@@ -260,6 +261,39 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
     return sh;
   },
 
+  wardrobe(game, ctx) {
+    const s = simById(game.state, ctx.simId ?? game.state.selectedSim);
+    const sh = sheet(game.el, `👗 Garde-robe de ${s?.firstName ?? ''}`, { full: true });
+    if (!s) return sh;
+    const a = s.appearance;
+    const before = { ...a };
+    const prev = h('div', { class: 'preview', style: 'height:30vh;min-height:180px' }, h('div', { class: 'floor' }));
+    const pv = h('div', { style: 'display:contents' });
+    prev.append(pv);
+    const body = h('div');
+    const chips = (opts: { id: string; label: string }[], val: string, set: (v: string) => void) => h('div', { class: 'chips' }, ...opts.map((o) => h('button', { class: `chip ${val === o.id ? 'on' : ''}`, onclick: () => { set(o.id); render(); } }, o.label)));
+    const sw = (cols: string[], val: string, set: (v: string) => void) => h('div', { class: 'swatches' }, ...cols.map((c) => h('button', { class: `swatch ${val === c ? 'on' : ''}`, style: `background:${c}`, 'aria-label': c, onclick: () => { set(c); render(); } })));
+    const f = (l: string, ...c: Node[]) => h('div', { class: 'field' }, h('label', {}, l), ...c);
+    const render = () => {
+      pv.innerHTML = avatarSVG(a, { stage: s.stage, pose: 'wave', mood: 85 });
+      body.innerHTML = '';
+      body.append(
+        f('Haut', chips(TOPS, a.top, (v) => (a.top = v))), f('Couleur du haut', sw(CLOTH_COLORS, a.topColor, (v) => (a.topColor = v))),
+        a.top === 'robe' ? h('span') : f('Bas', chips(BOTTOMS, a.bottom, (v) => (a.bottom = v))),
+        a.top === 'robe' ? h('span') : f('Couleur du bas', sw(CLOTH_COLORS, a.bottomColor, (v) => (a.bottomColor = v))),
+        f('Chaussures', sw(['#2b2d42', '#ffffff', '#a0522d', '#e63946', '#111111', '#3a86ff', '#ffd166'], a.shoesColor, (v) => (a.shoesColor = v))),
+        f('Accessoire', chips(ACCESSORIES, a.accessory, (v) => (a.accessory = v))),
+        f('Coiffure (miroir de poche !)', chips(HAIR_STYLES, a.hairStyle, (v) => (a.hairStyle = v))), f('Couleur des cheveux', sw(HAIR_COLORS, a.hairColor, (v) => (a.hairColor = v))),
+      );
+    };
+    render();
+    sh.body.append(prev, body, h('div', { class: 'row', style: 'position:sticky;bottom:0;background:var(--cream);padding:8px 0' },
+      h('button', { class: 'btn light grow', onclick: () => { Object.assign(a, before); sh.close(); } }, 'Annuler'),
+      h('button', { class: 'btn sun grow', onclick: () => { sound.play('levelup'); toast(`${s.firstName} a une nouvelle tenue !`); sh.close(); } }, '✓ Valider'),
+    ));
+    return sh;
+  },
+
   pets(game) {
     const hh = game.household;
     const sh = sheet(game.el, '🐾 Refuge de Balouville');
@@ -353,6 +387,7 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
         h('button', { class: 'btn block light', onclick: () => { game.world.highWalls = !game.world.highWalls; game.world.structureDirty = true; sh.close(); } }, game.world.highWalls ? '🧱 Murs coupés' : '🧱 Murs pleins'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'journal'); } }, '📜 Journal des événements'),
         game.state.lot.kind === 'immeuble' ? h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'immeuble'); } }, '🏢 Familles de la résidence') : '',
+        h('button', { class: 'btn block light', onclick: () => { sh.close(); soundPanel(game); } }, sound.settings.muted ? '🔇 Son et musique' : '🔊 Son et musique'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); help(game); } }, '❓ Aide'),
         h('button', { class: 'btn block coral', onclick: () => { sh.close(); game.quit(); } }, '🚪 Sauvegarder et quitter'),
       ),
@@ -381,4 +416,20 @@ function help(game: Game) {
     ['Personnalité', 'Un sim heureux devient de plus en plus gentil. Un sim délaissé devient agressif et cherche la bagarre.'],
   ];
   for (const [t, d] of tips) sh.body.append(h('div', { class: 'sectitle' }, t), h('p', { style: 'margin:0' }, d));
+}
+
+export function soundPanel(game: Game) {
+  const sh = sheet(game.el, '🔊 Son et musique');
+  const slider = (label: string, key: 'music' | 'sfx' | 'ambience') => {
+    const r = h('input', { type: 'range', class: 'slider', min: 0, max: 1, step: 0.05, value: sound.settings[key], 'aria-label': label });
+    r.addEventListener('input', () => { sound.settings[key] = Number(r.value); sound.save(); if (key === 'sfx') sound.play('coin'); });
+    return h('div', { class: 'field' }, h('label', {}, label), r);
+  };
+  const mute = h('button', { class: 'btn block light' });
+  const upd = () => (mute.textContent = sound.settings.muted ? '🔇 Son coupé — toucher pour réactiver' : '🔊 Couper tout le son');
+  mute.addEventListener('click', () => { sound.settings.muted = !sound.settings.muted; sound.save(); upd(); });
+  upd();
+  sh.body.append(slider('🎵 Musique', 'music'), slider('🔔 Effets et voix', 'sfx'), slider('🐦 Ambiance (oiseaux, grillons)', 'ambience'), mute,
+    h('p', { class: 'muted', style: 'font-size:13px' }, 'Tous les sons sont générés en direct par le jeu : rien à télécharger.'));
+  return sh;
 }

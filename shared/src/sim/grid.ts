@@ -124,23 +124,60 @@ export function neighbors(state: GameState, occ: Occupancy, p: Pt, allow?: Set<s
   return out;
 }
 
-/** A* : renvoie la liste des cases (sans la case de départ) ou null */
+/** A* (tas binaire) : renvoie la liste des cases (sans la case de départ) ou null */
 export function findPath(state: GameState, occ: Occupancy, from: Pt, goals: Pt[], allow?: Set<string>): Pt[] | null {
   if (!goals.length) return null;
   const start = { x: Math.floor(from.x), y: Math.floor(from.y), l: from.l };
   const goalSet = new Set(goals.map((g) => key(g.x, g.y, g.l)));
   const sk = key(start.x, start.y, start.l);
   if (goalSet.has(sk)) return [];
-  const h = (p: Pt) => Math.min(...goals.map((g) => Math.abs(g.x - p.x) + Math.abs(g.y - p.y) + Math.abs(g.l - p.l) * 4));
-  const open: { p: Pt; f: number; g: number }[] = [{ p: start, f: h(start), g: 0 }];
+  const gl = goals.length > 12 ? goals.slice(0, 12) : goals;
+  const h = (p: Pt) => {
+    let best = Infinity;
+    for (const g of gl) {
+      const d = Math.abs(g.x - p.x) + Math.abs(g.y - p.y) + Math.abs(g.l - p.l) * 4;
+      if (d < best) best = d;
+    }
+    return best;
+  };
+  // tas binaire minimal
+  const heap: { p: Pt; f: number; g: number }[] = [];
+  const push = (n: { p: Pt; f: number; g: number }) => {
+    heap.push(n);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const pi = (i - 1) >> 1;
+      if (heap[pi].f <= heap[i].f) break;
+      [heap[pi], heap[i]] = [heap[i], heap[pi]];
+      i = pi;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l].f < heap[m].f) m = l;
+        if (r < heap.length && heap[r].f < heap[m].f) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  push({ p: start, f: h(start), g: 0 });
   const came = new Map<string, string>();
   const nodes = new Map<string, Pt>([[sk, start]]);
   const gScore = new Map<string, number>([[sk, 0]]);
   let guard = 0;
-  while (open.length && guard++ < 8000) {
-    let bi = 0;
-    for (let i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
-    const cur = open.splice(bi, 1)[0];
+  while (heap.length && guard++ < 12000) {
+    const cur = pop();
     const ck = key(cur.p.x, cur.p.y, cur.p.l);
     if (goalSet.has(ck)) {
       const path: Pt[] = [];
@@ -159,7 +196,7 @@ export function findPath(state: GameState, occ: Occupancy, from: Pt, goals: Pt[]
         gScore.set(nk, g);
         came.set(nk, ck);
         nodes.set(nk, n);
-        open.push({ p: n, g, f: g + h(n) });
+        push({ p: n, g, f: g + h(n) });
       }
     }
   }

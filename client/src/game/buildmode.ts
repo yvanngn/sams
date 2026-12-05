@@ -5,6 +5,7 @@ import {
   inLot, floorAllowed, householdLevel, type ObjCategory, type WallKind, type PlacedObject, type GameState,
 } from '@sams/shared';
 import { h, toast, vibrate } from '../ui/dom';
+import { sound } from '../audio';
 import { drawThumb } from './shapes';
 import type { Ghost } from './render';
 import type { InputHandler } from './input';
@@ -100,9 +101,11 @@ export class BuildTools implements InputHandler {
     if (!r.ok) {
       toast(r.error ?? 'Impossible', 'alerte');
       vibrate(40);
+      sound.play('error');
       this.undo.pop();
       return false;
     }
+    sound.play(this.game.mode === 'achat' ? 'place' : (r.cost ?? 0) < 0 ? 'erase' : 'build');
     this.game.world.structureDirty = true;
     this.game.dirty = true;
     if (r.cost && sx !== undefined && sy !== undefined) this.showCost(r.cost, sx, sy);
@@ -443,6 +446,7 @@ export class BuildTools implements InputHandler {
           const r = sellObject(this.st, this.hid, sel.id);
           if (!r.ok) return toast(r.error ?? 'Impossible', 'alerte');
           toast(`Vendu : +${-(r.cost ?? 0)} §`, 'argent');
+          sound.play('sell');
           this.selectedObj = null;
           this.game.world.structureDirty = true;
           this.refreshGhost();

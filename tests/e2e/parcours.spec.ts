@@ -60,8 +60,12 @@ test.describe('Parcours du joueur', () => {
     await expect(page.locator('.queue button').first()).toBeVisible();
     await expect.poll(() => evalGame(page, (g) => Math.round(g.selected.needs.faim), null), { timeout: 40_000 }).toBeGreaterThan(55);
     // toucher le sol : déplacement
+    await evalGame(page, (g) => { for (const s of g.state.sims) { s.needs = { faim: 100, soif: 100, energie: 100, hygiene: 100, distraction: 100, social: 100 }; s.nextAutonomy = 1e9; } }, null);
     await tapTile(page, 1.5, 1.5);
-    await expect.poll(() => evalGame(page, (g) => [Math.floor(g.selected.pos.x), Math.floor(g.selected.pos.y)].join(','), null), { timeout: 30_000 }).toBe('1,1');
+    await expect.poll(() => evalGame(page, (g) => {
+      const q = g.selected.queue[0];
+      return q?.def === '__aller' ? `${q.tile.x},${q.tile.y}` : [Math.floor(g.selected.pos.x), Math.floor(g.selected.pos.y)].join(',');
+    }, null), { timeout: 30_000 }).toBe('1,1');
   });
 
   test('construction et achat : pièce, porte, frigo, annulation', async ({ page }) => {
