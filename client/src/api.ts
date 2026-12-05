@@ -33,7 +33,10 @@ export class ApiError extends Error {
   }
 }
 
-async function req<T>(method: string, url: string, body?: unknown, keepalive = false): Promise<T> {
+const BASE = new URL('.', document.baseURI).pathname.replace(/\/$/, '');
+
+async function req<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
+  const url = BASE + path;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (session.token) headers.authorization = `Bearer ${session.token}`;
@@ -45,7 +48,7 @@ async function req<T>(method: string, url: string, body?: unknown, keepalive = f
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && url !== '/api/auth/login') session.clear();
+    if (res.status === 401 && path !== '/api/auth/login') session.clear();
     throw new ApiError(res.status, (data as { error?: string }).error ?? `Erreur ${res.status}`, data);
   }
   return data as T;
