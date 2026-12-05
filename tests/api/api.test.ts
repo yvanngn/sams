@@ -123,3 +123,13 @@ describe('API sauvegardes', () => {
     expect((await app.inject({ url: '/api/saves', headers: auth('faux') })).statusCode).toBe(401);
   });
 });
+
+describe('sous-chemin /sams', () => {
+  it('répond sous le préfixe configuré', async () => {
+    const built = await buildApp({ databaseUrl: url, basePath: '/sams' });
+    const r = await built.app.inject({ url: '/sams/api/health' });
+    expect(r.json()).toEqual({ ok: true });
+    expect((await built.app.inject({ url: '/api/health' })).statusCode).toBe(200);
+    await built.app.close();
+  });
+});

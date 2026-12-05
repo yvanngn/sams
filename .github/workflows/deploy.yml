@@ -1,0 +1,70 @@
+# Déploiement automatique de « Les Sam's » sur www.zedtk.com/sams :
+# à chaque push sur main → vérifications, tests (unitaires, API, mobile), puis copie sur le VPS et redémarrage du service.
+name: Déploiement VPS
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:   # base de test jetable
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: sams_test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:test@localhost:5432/sams_test
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/sams_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Tests de bout en bout (mobile et ordinateur)
+        run: npx playwright test --project=mobile-android --project=ordinateur
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: 'playwright-report', retention-days: 7 }
+
+  deploy:
+    needs: tests
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund && npm run build
+      - name: Clé SSH
+        env: { KEY: '${{ secrets.VPS_SSH_KEY }}', HOST: '${{ secrets.VPS_HOST }}' }
+        run: |
+          [ -n "$HOST" ] && [ -n "$KEY" ] || { echo "::error::Secrets VPS_HOST / VPS_SSH_KEY manquants"; exit 1; }
+          install -m 600 /dev/null ~/deploy_key && printf '%s\n' "$KEY" | tr -d '\r' > ~/deploy_key
+          ssh-keygen -y -f ~/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY n'est pas une clé privée valide"; exit 1; }
+          mkdir -p ~/.ssh && ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/deploy_key -o BatchMode=yes deploy@"$HOST" true
+      - name: Serveur et jeu
+        env: { HOST: '${{ secrets.VPS_HOST }}' }
+        run: |
+          rsync -az --delete \
+            --exclude node_modules --exclude .git --exclude .github --exclude tests --exclude test-results --exclude playwright-report \
+            -e "ssh -i ~/deploy_key" ./ deploy@"$HOST":/srv/sams-server/
+          ssh -i ~/deploy_key deploy@"$HOST" "cd /srv/sams-server && npm ci --omit=dev --no-audit --no-fund && sudo /usr/bin/systemctl restart sams && sleep 3 && systemctl is-active sams"
+      - name: Vérification en ligne
+        run: |
+          sleep 3
+          curl -fsS -o /dev/null -w "page %{http_code}\n" https://www.zedtk.com/sams/
+          curl -fsS https://www.zedtk.com/sams/api/health

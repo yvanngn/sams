@@ -10,6 +10,8 @@ Simulation de vie en 2D isométrique, jouable sur mobile, qui se déroule dans l
 
 Stack : TypeScript, PixiJS 8, Fastify 5, Drizzle ORM, PostgreSQL.
 
+En ligne : https://www.zedtk.com/sams/
+
 - `DEPLOY.md` explique comment déployer et développer en local.
 - `DECISIONS.md` liste les choix de conception.
 - `MANUEL.md` est le manuel du joueur, `ROADMAP.md` la feuille de route.

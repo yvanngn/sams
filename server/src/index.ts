@@ -11,6 +11,7 @@ const { app } = await buildApp({
   migrationsDir: process.env.MIGRATIONS_DIR ?? path.join(root, 'drizzle'),
   staticDir: process.env.STATIC_DIR ?? path.resolve(root, '../client/dist'),
   logger: process.env.NODE_ENV !== 'test',
+  basePath: process.env.BASE_PATH ?? '',
 });
 
 const port = Number(process.env.PORT ?? 3000);

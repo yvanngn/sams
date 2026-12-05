@@ -24,6 +24,8 @@ export interface AppOptions {
   migrationsDir?: string;
   logger?: boolean;
   trustProxy?: boolean;
+  /** préfixe d'URL quand le jeu est servi sous un sous-chemin (ex. /sams) */
+  basePath?: string;
 }
 
 export async function hashPin(pin: string) {
@@ -47,7 +49,18 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   const db = drizzle(pool, { schema });
   if (opts.migrationsDir) await migrate(db, { migrationsFolder: opts.migrationsDir });
 
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 6 * 1024 * 1024, trustProxy: opts.trustProxy ?? true });
+  const base = (opts.basePath ?? '').replace(/\/+$/, '');
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    bodyLimit: 6 * 1024 * 1024,
+    trustProxy: opts.trustProxy ?? true,
+    // Nginx transmet le chemin complet (/sams/...) : on retire le préfixe avant le routage
+    rewriteUrl: (req) => {
+      const url = req.url ?? '/';
+      if (base && (url === base || url.startsWith(base + '/') || url.startsWith(base + '?'))) return url.slice(base.length) || '/';
+      return url;
+    },
+  });
   await app.register(compress, { global: true, encodings: ['gzip', 'deflate'] });
   await app.register(rateLimit, { max: 600, timeWindow: '1 minute' });
 
