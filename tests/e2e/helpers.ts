@@ -28,6 +28,8 @@ export async function newGame(page: Page, lot = 'lilas-7', extraMembers = 1) {
   await page.waitForFunction(() => !!(window as unknown as { __game?: { hud?: unknown } }).__game?.hud, null, { timeout: 30_000 });
   // fenêtre de bienvenue
   await page.getByRole('button', { name: 'C’est parti !' }).click();
+  // tests rapides : temps de jeu accéléré (×10)
+  await page.evaluate(() => (window as any).__game.setSpeed(3));
 }
 
 type G = {
@@ -57,8 +59,9 @@ export async function tapTile(page: Page, x: number, y: number, l = 0) {
 export async function tapObject(page: Page, type: string) {
   const p = await evalGame(page, (g, t: string) => {
     const o = g.state.objects.find((ob) => ob.type === t)!;
+    (g as any).setSpeed(0); // pause le temps de viser
     // éloigner les sims de l'objet pour ne pas les toucher par erreur
-    for (const s of g.state.sims) if (Math.abs(s.pos.x - o.x) + Math.abs(s.pos.y - o.y) < 3 && !s.queue.length) s.pos = { x: (o.x + 4) % (g.state as any).lot.w + 0.5, y: Math.min((g.state as any).lot.h - 2, o.y + 3) + 0.5, l: 0 };
+    for (const s of g.state.sims) if (Math.abs(s.pos.x - o.x) + Math.abs(s.pos.y - o.y) < 3) s.pos = { x: (o.x + 4) % (g.state as any).lot.w + 0.5, y: Math.min((g.state as any).lot.h - 2, o.y + 3) + 0.5, l: 0 };
     (g.world as any).centerOn(o.x + 0.5, o.y + 0.5, o.l); (g.world as any).cam.y -= (g.world as any).app.screen.height * 0.15;
     return g.world.tileToScreen(o.x + 0.5, o.y + 0.5, o.l);
   }, type);
@@ -89,6 +92,7 @@ export async function wheelOption(page: Page, label: string) {
   const opt = page.locator('.wheel .opt', { hasText: label }).first();
   await expect(opt).toBeVisible();
   await opt.click();
+  await page.evaluate(() => (window as any).__game.setSpeed(3));
 }
 
 /** aucune barre de défilement horizontale */

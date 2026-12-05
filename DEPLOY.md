@@ -5,7 +5,7 @@ Le jeu utilise le même VPS, le même Nginx, le même certificat HTTPS, le même
 | | Farmwest | Les Sam's |
 |---|---|---|
 | Adresse | `/farmwest/` | `/sams/` |
-| Port local | 3000 | **3001** |
+| Port local | 3000 | **3002** |
 | Service systemd | `farmwest` | `sams` |
 | Code | — | `/srv/sams-server` |
 | Base / rôle PostgreSQL | `farmwest` | `sams` |
@@ -29,7 +29,7 @@ ssh -i ~/.ssh/farmwest ubuntu@179.237.81.198
 sudo bash setup-sams.sh
 ```
 
-Le script crée la base et le rôle `sams` (mot de passe aléatoire dans `/etc/sams/env`), le service `sams` sur le port 3001, la permission pour `deploy` de redémarrer ce service, et la sauvegarde nocturne.
+Le script crée la base et le rôle `sams` (mot de passe aléatoire dans `/etc/sams/env`), le service `sams` sur le port 3002, la permission pour `deploy` de redémarrer ce service, et la sauvegarde nocturne.
 
 ## 2. Nginx (une seule fois)
 
@@ -70,6 +70,6 @@ npm test                  # tests unitaires + API (TEST_DATABASE_URL)
 npm run build && npm run test:e2e
 ```
 
-Pour tester le sous-chemin en local : `npm run build && BASE_PATH=/sams PORT=3001 node server.js`, puis http://localhost:3001/sams/.
+Pour tester le sous-chemin en local : `npm run build && BASE_PATH=/sams PORT=3002 node server.js`, puis http://localhost:3002/sams/.
 
 > Le `Dockerfile` et le `docker-compose.yml` restent disponibles pour un autre hébergement, mais ils ne servent pas au déploiement sur zedtk.com.

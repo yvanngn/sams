@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Les Sam's — mise en route sur le VPS de zedtk.com (à lancer UNE seule fois) : sudo bash setup-sams.sh
 # Réutilise le VPS, Nginx, le certificat, l'utilisateur « deploy » et le serveur PostgreSQL de Farmwest,
-# avec une base, un rôle, un port (3001) et un service à part.
+# avec une base, un rôle, un port (3002) et un service à part.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Lance ce script avec sudo."; exit 1; }
 APP=/srv/sams-server
@@ -23,7 +23,7 @@ SQL
   echo "Base « sams » créée ; identifiants dans /etc/sams/env"
 fi
 
-# Service systemd « sams » (port 3001, en local seulement, sous /sams)
+# Service systemd « sams » (port 3002, en local seulement, sous /sams)
 cat > /etc/systemd/system/sams.service <<UNIT
 [Unit]
 Description=Les Sam's - serveur de jeu
@@ -33,7 +33,7 @@ After=network.target postgresql.service
 User=deploy
 WorkingDirectory=$APP
 EnvironmentFile=/etc/sams/env
-Environment=PORT=3001 HOST=127.0.0.1 NODE_ENV=production BASE_PATH=/sams
+Environment=PORT=3002 HOST=127.0.0.1 NODE_ENV=production BASE_PATH=/sams
 ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=3

@@ -58,14 +58,14 @@ test.describe('Parcours du joueur', () => {
     await expect(page.locator('.wheel .opt').first()).toBeVisible();
     await wheelOption(page, 'Manger');
     await expect(page.locator('.queue button').first()).toBeVisible();
-    await expect.poll(() => evalGame(page, (g) => Math.round(g.selected.needs.faim), null), { timeout: 40_000 }).toBeGreaterThan(55);
+    await expect.poll(() => evalGame(page, (g) => Math.round(g.selected.needs.faim), null), { timeout: 20_000 }).toBeGreaterThan(55);
     // toucher le sol : déplacement
     await evalGame(page, (g) => { for (const s of g.state.sims) { s.needs = { faim: 100, soif: 100, energie: 100, hygiene: 100, distraction: 100, social: 100 }; s.nextAutonomy = 1e9; } }, null);
     await tapTile(page, 1.5, 1.5);
     await expect.poll(() => evalGame(page, (g) => {
       const q = g.selected.queue[0];
       return q?.def === '__aller' ? `${q.tile.x},${q.tile.y}` : [Math.floor(g.selected.pos.x), Math.floor(g.selected.pos.y)].join(',');
-    }, null), { timeout: 30_000 }).toBe('1,1');
+    }, null), { timeout: 20_000 }).toBe('1,1');
   });
 
   test('construction et achat : pièce, porte, frigo, annulation', async ({ page }) => {
@@ -109,7 +109,7 @@ test.describe('Parcours du joueur', () => {
     await newGame(page, 'lilas-7', 0);
     await tapObject(page, 'boite-lettres');
     await wheelOption(page, 'Lire les annonces');
-    await expect(page.locator('.sheet h2', { hasText: 'Offres d’emploi' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.sheet h2', { hasText: 'Offres d’emploi' })).toBeVisible({ timeout: 20_000 });
     await page.locator('.sheet .item .btn', { hasText: 'Postuler' }).first().click();
     const job = await evalGame(page, (g) => g.selected.job?.careerId, null);
     expect(job).toBeTruthy();
@@ -128,7 +128,7 @@ test.describe('Parcours du joueur', () => {
     await newGame(page, 'lilas-7', 0);
     await tapObject(page, 'boite-lettres');
     await wheelOption(page, 'BalouMarché');
-    await expect(page.locator('.sheet.store')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.sheet.store')).toBeVisible({ timeout: 20_000 });
     await page.getByRole('button', { name: 'Ajouter Pizza surgelée' }).click();
     await page.getByRole('button', { name: 'Ajouter Pizza surgelée' }).click();
     await page.getByTestId('pay').click();
@@ -148,7 +148,7 @@ test.describe('Parcours du joueur', () => {
     await evalGame(page, (g) => { g.state.time.minute = 10 * 60; }, null);
     await tapObject(page, 'telephone');
     await wheelOption(page, 'Inviter');
-    await expect(page.locator('.sheet h2', { hasText: 'Voisinage' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.sheet h2', { hasText: 'Voisinage' })).toBeVisible({ timeout: 20_000 });
     await page.locator('.sheet .item .btn', { hasText: 'Inviter' }).first().click();
     const visitor = await evalGame(page, (g) => g.state.sims.find((s: any) => s.visitor)?.id, null);
     expect(visitor).toBeTruthy();
@@ -166,7 +166,7 @@ test.describe('Parcours du joueur', () => {
     await expect.poll(() => evalGame(page, (g, id: string) => {
       const k = [g.selected.id, id].sort().join('|');
       return (g.state as any).relationships[k]?.amitie ?? 0;
-    }, visitor!), { timeout: 40_000 }).not.toBe(0);
+    }, visitor!), { timeout: 20_000 }).not.toBe(0);
   });
 
   test('ergonomie mobile : cibles tactiles et absence de débordement', async ({ page, isMobile }) => {
