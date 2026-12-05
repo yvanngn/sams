@@ -338,6 +338,7 @@ export function startGame(el: HTMLElement, saveId: number, state: GameState, rev
     container.append(h('div', { class: 'loading' }, 'Impossible de démarrer le jeu : ' + (e as Error).message, h('button', { class: 'btn', onclick: () => nav.saves() }, 'Retour')));
   });
   (window as unknown as { __game?: Game }).__game = game;
+  (window as unknown as { __sams?: unknown }).__sams = { tick };
   return () => {
     if (!game.disposed) {
       game.save();

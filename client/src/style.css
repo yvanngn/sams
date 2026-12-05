@@ -301,3 +301,15 @@ h1, h2, h3 { margin: 0 0 8px; line-height: 1.15; }
   .modes button { min-width: 46px; font-size: 20px; }
   .modes button small { font-size: 9px; }
 }
+@media (max-height: 520px) and (orientation: landscape) {
+  .toolbar { left: calc(190px + var(--safe-left)); bottom: calc(8px + var(--safe-bottom)); padding: 4px; }
+  .toolbar button.tool { height: 48px; min-width: 54px; font-size: 18px; }
+  .subbar { left: calc(190px + var(--safe-left)); bottom: calc(70px + var(--safe-bottom)); padding: 4px; }
+  .floor-chip { width: 44px; height: 34px; }
+  .subbar .swatch { width: 28px; height: 28px; }
+  .catalog { left: calc(190px + var(--safe-left)); bottom: calc(8px + var(--safe-bottom)); max-height: 52%; }
+  .place-bar { bottom: calc(52% + 16px); }
+  .place-bar.low { bottom: calc(80px + var(--safe-bottom)); }
+  .levelbar { bottom: calc(8px + var(--safe-bottom)) !important; top: auto; right: auto; left: calc(8px + var(--safe-left)); flex-direction: row; transform: translateY(-70px); }
+  .modes button { height: 48px; }
+}
