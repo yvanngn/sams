@@ -54,18 +54,39 @@
 - [x] Toits automatiques (vue extérieure), baies vitrées, murets, 5 styles de murs (enduit, brique, pierre, bois, faïence), 16 revêtements de sol
 - [ ] Lieux publics visitables en 3D (terrains communautaires) *(les sorties se font pour l'instant hors écran)*
 
-## 🔜 Version 5 : social et multijoueur
-- [ ] Visiter le terrain d'un ami (lecture seule) avec son pseudo
-- [ ] Partage de maisons et de familles (galerie)
-- [ ] Arbre généalogique et albums photo
-- [ ] Défis hebdomadaires
-- [ ] Application installable (PWA) avec mode hors ligne et synchronisation
-- [ ] Notifications : « Votre sim rentre du travail »
+## ✅ Version 4.5 : consolidation (terminée le 6 décembre)
+- [x] Le serveur vérifie la cohérence des sauvegardes : le temps ne recule pas, la vitesse et les gains restent possibles ; sinon la partie passe « hors classement »
+- [x] Déménagement en une seule opération côté serveur (transaction)
+- [x] Lavabo dans chaque appartement ; le libre arbitre va au lavabo quand la douche est occupée ou réservée
+- [x] Simulation automatique de 30 jours (`tests/unit/economie.test.ts`) : mode Activité plafonné (+5 % de salaire, primes ≤ 60 §/jour)
+- [x] `life.ts` découpé : `actions.ts`, `autonomy.ts`, `pets.ts`, `household.ts`
+
+## ✅ Version 5 : social et multijoueur (terminée le 6 décembre)
+- [x] Partager sa maison (☰ → 🌍 Partager) et visiter celle d'un ami avec son pseudo, en lecture seule
+- [x] Galerie des maisons partagées (récentes / plus aimées) avec « J'aime »
+- [x] Défis hebdomadaires communs à tous les joueurs (3 par semaine, 500 § chacun) et classement
+- [x] Arbre généalogique (couples, enfants nés ou adoptés)
+- ~~Albums photo~~ (abandonné)
+
+## ✅ Version 5.5 : application (terminée le 6 décembre)
+- [x] Application installable (manifeste, icônes, service worker)
+- [x] Jeu hors ligne : copie locale des parties, synchronisation automatique au retour du réseau
+- [x] Notifications : retour du travail ou de l'école, décision au travail, faim (jeu ouvert en arrière-plan)
+
+## ✅ Version 6 : la ville visible (terminée le 6 décembre)
+- [x] Parc, Café du Port et Salle de sport : on y va vraiment (terrains publics avec habitants), jusqu'à 6 h, pendant que la maison continue de vivre
+- [x] Voisins qui passent sur le trottoir : les saluer ou les inviter à entrer
+- [x] Toits des maisons en L, en T… (un toit à deux pans par partie de la maison)
+- [x] Escalier droit sur deux cases
+
+## 🔜 Version 7 : idées
+- [ ] Cinéma, musée, plage et club visibles à leur tour
+- [ ] Copier une maison de la galerie dans sa partie (plans partagés)
+- [ ] Animaux promenés par les passants, voitures qui circulent
+- [ ] Toits en croupe et lucarnes ; escaliers en colimaçon
 
 ## 🎨 Améliorations continues (voir AUDIT.md)
-- [ ] Découper `life.ts` (1 400 lignes) en modules (besoins, actions, travail, social)
-- [ ] Rejouer le libre arbitre sur une semaine en test automatique et équilibrer l'économie
 - [ ] Graphismes dessinés à la main (remplacement progressif du rendu procédural)
 - [ ] Toits à plusieurs pans pour les formes en L, escaliers droits sur deux cases
 - [ ] Mode daltonien, taille du texte, traductions
-- [ ] En-têtes de sécurité (CSP) et tableau de bord d'administration
+- [ ] Tableau de bord d'administration (parties hors classement, statistiques)

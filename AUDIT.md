@@ -119,3 +119,22 @@ Légende : 🔴 à corriger en priorité · 🟠 important · 🟢 mineur · ✅
 4. 🟠 **Découper `life.ts` et `render.ts`** ; ajouter ESLint et Prettier en CI.
 5. 🟠 **Création de sim plus rapide sur mobile** ; roue sociale par catégories.
 6. 🟢 Couverture de tests, captures de référence, tutoriel guidé.
+
+
+## Mise à jour du 6 décembre (version 4.5)
+- ✅ Personnalité trop rapide, argent trop abondant, sauvegardes non vérifiées, en-têtes de sécurité : **corrigés**.
+- ✅ Hygiène en immeuble : lavabo fourni, et le libre arbitre n'attend plus devant une douche occupée.
+- ✅ Le serveur contrôle la progression (temps et richesse). Une partie incohérente reste jouable mais est marquée « hors classement » (définitif, conservé au déménagement).
+- ✅ Déménagement atomique.
+- Économie mesurée (couple, 2 emplois, autonomie seule) : environ 200 §/jour net au début, 400 §/jour vers le jour 100. Un étage « bof » (≈ 7 000 §) demande environ 35 jours de jeu, soit 4 à 5 h à vitesse ×3 ; un bel étage (≈ 320 000 §) plusieurs centaines de jours, soit plusieurs dizaines d'heures. Mode Activité : +20 à 30 % sur 120 jours (surtout grâce aux promotions).
+- 🟠 Restent ouverts : création de sim longue, roue sociale chargée, poids du jeu (410 Ko), tutoriel.
+- 🟢 Constat : une carrière dont la compétence ne s'entraîne pas à la maison (ex. BTP sans établi) stagne en autonomie. C'est voulu (le joueur doit acheter l'objet), mais un conseil dans le panneau Emploi aiderait.
+
+## Version 5 / 5.5 — points de vigilance
+- Les défis sont vérifiés par le serveur à chaque sauvegarde, mais à partir de valeurs de départ mémorisées dans la partie : un joueur très motivé pourrait les trafiquer. Acceptable pour un classement amical ; à durcir (valeurs de départ côté serveur) si le classement prend de l'importance.
+- Les navigateurs mobiles ralentissent fortement les onglets en arrière-plan : le temps peut y avancer moins vite, et Android peut suspendre l'application au bout de quelques minutes.
+
+## Version 6 — points de vigilance
+- Pendant une sortie visible, le lieu public est une copie temporaire : seuls les sims, les relations, l'argent dépensé ou gagné et le journal reviennent à la maison. Une sortie n'est jamais sauvegardée en tant que telle : si le jeu est fermé pendant une sortie, les sims rentrent au chargement suivant (effets de sortie hors écran).
+- Pendant une sortie, les sims concernés ne partent pas au travail ni à l'école : une sortie qui chevauche l'heure de travail fait manquer la journée.
+- Les passants sont uniquement affichés (ils ne sont pas sauvegardés).

@@ -4,17 +4,19 @@ import { portraitSVG, petSVG, avatarSVG } from '../ui/avatar';
 import {
   NEEDS, SKILLS, CAREERS, CAREERS_BY_ID, PRODUCTS, PRODUCTS_BY_ID, PET_SPECIES, PET_NAMES, TIERS, tierForEarned,
   moodOf, absMinute, getRel, relStatus, takeJob, quitJob, buyGroceries, adoptPet, inviteNeighbor, fmtMoney, fmtTime,
-  WEEKDAYS, LOTS, houseValue, relocate, serialize, WORK_EVENTS, resolveWorkEvent, gameMode, TRAITS_BY_ID, FEARS, LIFE_REWARDS, PLACES, SEASONS, WEATHER_LABELS, env, settings, canGoOut, goOut, takeLoan, repayLoan, loanLimit, buyLifeReward, adoptChild, TOPS, BOTTOMS, ACCESSORIES, HAIR_STYLES, HAIR_COLORS, CLOTH_COLORS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
+  WEEKDAYS, LOTS, isTownPlace, type TownPlace, houseValue, relocate, WORK_EVENTS, resolveWorkEvent, gameMode, TRAITS_BY_ID, FEARS, LIFE_REWARDS, PLACES, SEASONS, WEATHER_LABELS, env, settings, canGoOut, goOut, takeLoan, repayLoan, loanLimit, buyLifeReward, adoptChild, TOPS, BOTTOMS, ACCESSORIES, HAIR_STYLES, HAIR_COLORS, CLOTH_COLORS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
 } from '@sams/shared';
 import type { Game } from './game';
 import { familyEditor } from '../screens/cas';
 import { sound } from '../audio';
 import { api } from '../api';
 import { nav } from '../main';
+import { notify } from '../notify';
+import { treePanel, challengesPanel, sharePanel } from './social';
 
 export type PanelId =
   | 'sim' | 'competences' | 'travail' | 'relations' | 'famille' | 'courrier' | 'journal'
-  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble' | 'wardrobe' | 'outing' | 'bank' | 'rewards' | 'settings' | 'work' | 'move';
+  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble' | 'wardrobe' | 'outing' | 'bank' | 'rewards' | 'settings' | 'work' | 'move' | 'tree' | 'challenges' | 'share';
 
 let open: Sheet | null = null;
 
@@ -308,8 +310,31 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
     if (!s) return sh;
     const e = env(game.state);
     sh.body.append(h('p', { class: 'muted', style: 'margin-top:0' }, `${s.firstName} peut sortir quelques heures. Météo : ${WEATHER_LABELS[e.weather].icon} ${WEATHER_LABELS[e.weather].label}, ${e.temp} °C.`));
+    if (game.home) {
+      sh.body.append(h('p', {}, 'Vous êtes déjà en sortie.'), h('button', { class: 'btn block', onclick: () => { sh.close(); game.leaveTown(); } }, '🏠 Rentrer à la maison'));
+      return sh;
+    }
+    // qui part ? (sortie visible : parc, café, salle de sport)
+    const team = new Set([s.id]);
+    const avail = game.members().filter((m) => !m.away && m.stage !== 'bebe');
+    if (avail.length > 1) {
+      const chips = h('div', { class: 'chips' });
+      const renderChips = () => {
+        chips.innerHTML = '';
+        for (const m of avail) chips.append(h('button', { class: `chip ${team.has(m.id) ? 'on' : ''}`, onclick: () => { if (team.has(m.id) && team.size > 1) team.delete(m.id); else team.add(m.id); renderChips(); } }, m.firstName));
+      };
+      renderChips();
+      sh.body.append(h('div', { class: 'field' }, h('label', {}, 'Qui y va ? (parc, café, salle de sport)'), chips));
+    }
     for (const p of PLACES) {
       const why = canGoOut(game.state, s, p.id);
+      if (isTownPlace(p.id)) {
+        sh.body.append(h('div', { class: 'item' },
+          h('div', { class: 'emo' }, p.icon),
+          h('div', { class: 'txt' }, h('b', {}, `${p.label} · on y va vraiment`), h('small', {}, `${p.desc} Jusqu’à 6 h · ${p.cost ? p.cost + ' § par personne' : 'gratuit'}${why ? ' · ' + why : ''}`)),
+          h('button', { class: 'btn small sun', 'data-testid': `town-${p.id}`, disabled: !!why, onclick: () => { sh.close(); game.goToTown(p.id as TownPlace, [...team]); } }, 'Y aller')));
+        continue;
+      }
       sh.body.append(h('div', { class: 'item' },
         h('div', { class: 'emo' }, p.icon),
         h('div', { class: 'txt' }, h('b', {}, p.label), h('small', {}, `${p.desc} ${p.hours} h · ${p.cost ? p.cost + ' §' : 'gratuit'}${why ? ' · ' + why : ''}`)),
@@ -419,12 +444,12 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
           h('button', { class: 'btn small', disabled: busy || left < 0, onclick: async () => {
             if (!(await confirmBox(game.el, `Vendre la maison et déménager au ${lot.name} ? Il vous restera ${fmtMoney(left)}.`, 'Déménager'))) return;
             try {
-              const ns = relocate(game.state, lot.id);
-              const created = await api.createSave(serialize(ns));
-              await api.deleteSave(game.saveId);
+              relocate(game.state, lot.id); // vérification locale (message d'erreur immédiat)
+              await game.save(true, true);
+              const created = await api.relocate(game.saveId, lot.id);
               sh.close();
               game.dispose();
-              nav.game(created.id, ns, created.revision);
+              nav.game(created.id, created.state, created.revision);
             } catch (e) {
               toast((e as Error).message, 'alerte');
             }
@@ -444,10 +469,14 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
           h('button', { class: `chip ${set.aging ? 'on' : ''}`, onclick: () => { set.aging = true; render(); } }, 'Activé'),
           h('button', { class: `chip ${!set.aging ? 'on' : ''}`, onclick: () => { set.aging = false; render(); } }, 'Désactivé'))),
         h('div', { class: 'field' }, h('label', {}, 'Durée d’une année de sim'), h('div', { class: 'chips' }, ...[3, 5, 7, 10].map((d) => h('button', { class: `chip ${set.yearDays === d ? 'on' : ''}`, onclick: () => { set.yearDays = d; render(); } }, `${d} jours`)))),
+        notify.supported ? h('div', { class: 'field' }, h('label', {}, 'Notifications'), h('div', { class: 'chips' },
+          h('button', { class: `chip ${notify.enabled ? 'on' : ''}`, 'data-testid': 'notify-on', onclick: async () => { if (!(await notify.enable())) toast('Notifications refusées par le navigateur', 'alerte'); render(); } }, '🔔 Activées'),
+          h('button', { class: `chip ${!notify.enabled ? 'on' : ''}`, onclick: () => { notify.disable(); render(); } }, '🔕 Désactivées'))) : '',
+        notify.supported ? h('p', { class: 'muted', style: 'font-size:13px;margin-top:-6px' }, 'Quand le jeu est ouvert en arrière-plan, le temps continue et vous êtes prévenu : retour du travail ou de l’école, décision au travail, faim. Jeu fermé = temps arrêté, donc pas de notification.') : '',
         h('div', { class: 'field' }, h('label', {}, 'Mode de jeu'), h('div', { class: 'chips' },
           h('button', { class: `chip ${gameMode(game.state) === 'libre' ? 'on' : ''}`, onclick: () => { (set as { mode?: string }).mode = 'libre'; render(); } }, '🌿 Libre'),
           h('button', { class: `chip ${gameMode(game.state) === 'activite' ? 'on' : ''}`, onclick: () => { (set as { mode?: string }).mode = 'activite'; render(); } }, '💼 Activité'))),
-        h('p', { class: 'muted', style: 'font-size:13px;margin-top:-6px' }, gameMode(game.state) === 'activite' ? 'Mode Activité : vous prenez les décisions pendant la journée de travail (réunions, clients, heures sup…). Salaire +10 % et promotions plus rapides si vous choisissez bien.' : 'Mode Libre : le travail se fait tout seul, vous profitez de la maison sans pression.'),
+        h('p', { class: 'muted', style: 'font-size:13px;margin-top:-6px' }, gameMode(game.state) === 'activite' ? 'Mode Activité : vous prenez les décisions pendant la journée de travail (réunions, clients, heures sup…). Salaire +5 % et promotions plus rapides si vous choisissez bien.' : 'Mode Libre : le travail se fait tout seul, vous profitez de la maison sans pression.'),
         h('p', { class: 'muted', style: 'font-size:13px' }, `Saison actuelle : ${SEASONS[env(game.state).season].icon} ${SEASONS[env(game.state).season].label}. Chaque saison dure 7 jours.`),
       );
     };
@@ -543,16 +572,24 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
     return sh;
   },
 
+  tree: (game) => treePanel(game),
+  challenges: (game) => challengesPanel(game),
+  share: (game) => sharePanel(game),
+
   menu(game) {
     const sh = sheet(game.el, 'Menu');
     sh.body.append(
       h('div', { class: 'list' },
         h('button', { class: 'btn block', onclick: () => { game.save(false); sh.close(); } }, '💾 Sauvegarder'),
         h('button', { class: 'btn block light', onclick: () => { game.world.highWalls = !game.world.highWalls; game.world.structureDirty = true; sh.close(); } }, game.world.highWalls ? '🧱 Murs coupés' : '🧱 Murs pleins'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn light grow', 'data-testid': 'menu-challenges', onclick: () => { sh.close(); openPanel(game, 'challenges'); } }, '🏆 Défis'),
+          h('button', { class: 'btn light grow', onclick: () => { sh.close(); openPanel(game, 'tree'); } }, '🌳 Arbre')),
+        game.home ? '' : h('button', { class: 'btn block light', 'data-testid': 'menu-share', onclick: () => { sh.close(); openPanel(game, 'share'); } }, '🌍 Partager ma maison'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'journal'); } }, '📜 Journal des événements'),
         game.state.lot.kind === 'immeuble' ? h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'immeuble'); } }, '🏢 Familles de la résidence') : '',
         h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'settings'); } }, '⚙️ Réglages (mode de jeu, âge)'),
-        game.state.lot.kind === 'maison' ? h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'move'); } }, '🚚 Déménager') : '',
+        game.state.lot.kind === 'maison' && !game.home ? h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'move'); } }, '🚚 Déménager') : '',
         h('button', { class: 'btn block light', onclick: () => { game.world.roofs = !game.world.roofs; game.world.structureDirty = true; sh.close(); } }, game.world.roofs ? '🏠 Masquer les toits' : '🏠 Afficher les toits'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); soundPanel(game); } }, sound.settings.muted ? '🔇 Son et musique' : '🔊 Son et musique'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); help(game); } }, '❓ Aide'),

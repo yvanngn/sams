@@ -1,3 +1,5 @@
+import { api } from '../api';
+import { toast } from '../ui/dom';
 // Interface du jeu (DOM au-dessus du canvas).
 import { h, svgEl, bar } from '../ui/dom';
 import { portraitSVG } from '../ui/avatar';
@@ -35,6 +37,25 @@ export function createHud(game: Game): Hud {
     h('button', { class: 'icon-btn', 'aria-label': 'Centrer sur le personnage', onclick: () => { const s = game.selected; if (s && !s.away) game.world.centerOn(s.pos.x, s.pos.y, s.pos.l); else game.world.fitLot(game.state); } }, '🎯'),
   );
   el.append(top, family, queue, needs, bottom, levels, ff, zoom);
+  if (game.visit) {
+    const v = game.visit;
+    const likeBtn = h('button', { class: `btn small ${v.liked ? 'light' : 'coral'}`, disabled: v.liked || v.owner === 'moi', onclick: async () => {
+      try {
+        const r = await api.like(game.saveId);
+        v.liked = true;
+        v.likes = r.likes;
+        likeBtn.textContent = `❤️ ${r.likes}`;
+        (likeBtn as HTMLButtonElement).disabled = true;
+      } catch (e) {
+        toast((e as Error).message, 'alerte');
+      }
+    } }, `${v.liked ? '❤️' : '🤍'} ${v.likes}`);
+    el.append(h('div', { class: 'visit-banner' },
+      h('div', { class: 'txt' }, h('b', {}, `Famille ${game.state.households[0]?.name ?? ''}`), h('small', {}, `chez ${v.pseudo} · visite`)),
+      likeBtn,
+      h('button', { class: 'btn small', 'data-testid': 'leave-visit', onclick: () => game.quit() }, '✕ Quitter'),
+    ));
+  }
 
   let lastRun = 1;
   const renderSpeeds = () => {

@@ -6,7 +6,7 @@ import { SKILLS } from '../data/world';
 import { TRAITS, TRAITS_BY_ID } from '../data/traits';
 import { refreshWishes } from './life2';
 import { pick, uid, log } from './util';
-import { getFloor, buildOccupancy, key, objTiles, inLot, useSpots, markDirty } from './grid';
+import { getFloor, buildOccupancy, key, objTiles, inLot, useSpots, markDirty, isStair } from './grid';
 
 export interface SimDraft {
   firstName: string;
@@ -109,7 +109,7 @@ export function makeSim(state: GameState, d: SimDraft, householdId: string, pos 
   };
 }
 
-function emptyState(lot: LotDef): GameState {
+export function emptyState(lot: LotDef): GameState {
   return {
     v: 1,
     lotId: lot.id,
@@ -145,11 +145,11 @@ export function canPlaceAt(state: GameState, type: string, x: number, y: number,
     for (const o of state.objects) {
       if (o.id === ignoreId) continue;
       const od = CATALOG_BY_ID[o.type];
-      if (!od?.walkable && o.type !== 'escalier') continue;
+      if (!od?.walkable && !isStair(o.type)) continue;
       if (def.walkable && od?.walkable) {
         if (objTiles(o).some((ot) => ot.x === t.x && ot.y === t.y && ot.l === t.l) && o.type === type) return false;
       }
-      if (type === 'escalier' && objTiles(o).some((ot) => ot.x === t.x && ot.y === t.y && ot.l === t.l)) return false;
+      if (isStair(type) && objTiles(o).some((ot) => ot.x === t.x && ot.y === t.y && ot.l === t.l)) return false;
     }
     if (!def.walkable && sims.some((s) => !s.away && Math.floor(s.pos.x) === t.x && Math.floor(s.pos.y) === t.y && s.pos.l === t.l)) return false;
   }
@@ -194,7 +194,7 @@ export function placeNear(state: GameState, type: string, cx: number, cy: number
 function allReachable(state: GameState, l: number) {
   const occ = buildOccupancy(state);
   for (const o of state.objects) {
-    if (o.l !== l || o.type === 'escalier' || CATALOG_BY_ID[o.type]?.walkable) continue;
+    if (o.l !== l || isStair(o.type) || CATALOG_BY_ID[o.type]?.walkable) continue;
     if (!CATALOG_BY_ID[o.type]?.actions.length) continue;
     if (useSpots(state, occ, o).length < 1) return false;
   }
@@ -374,6 +374,7 @@ export function moveInApartment(state: GameState, fam: FamilyDraft, _i?: number)
   const l = slot.l;
   addObject(state, 'wc', slot.x0, slot.y0, l, 0, h.id);
   addObject(state, 'douche', slot.x0 + 1, slot.y0, l, 0, h.id);
+  placeNear(state, 'lavabo', slot.x0 + 2, slot.y0, l, h.id, zone);
   const cx = slot.x0 + 3;
   const cy = slot.y0 + 1;
   for (const t of ['glaciere', 'jerrican', 'chaise-pliante']) placeNear(state, t, cx + 1, cy, l, h.id, { ...zone, y0: slot.y0 });
@@ -439,6 +440,7 @@ export function relocate(state: GameState, lotId: string): GameState {
     stats: state.stats,
     settings: state.settings,
     env: state.env,
+    unranked: state.unranked,
   });
   const nh = { ...h, money, pets: h.pets.map((p) => ({ ...p, path: [], pos: { x: 2.5, y: lot.h - 3.5, l: 0 } })), zone: undefined };
   ns.households = [nh];

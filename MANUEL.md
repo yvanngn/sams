@@ -268,3 +268,19 @@ Au démarrage (ou ☰ → Réglages) : **Libre** = le travail se fait seul ; **A
 
 ## Économie
 Les objets coûtent plus cher à chaque palier (×1 à ×25), les voitures vont de 6 000 § à 650 000 § (Balou Hyperion) et se posent au rez-de-chaussée (garage/allée). Creuser un sous-sol et bâtir un étage coûtent aussi.
+
+## Galerie, amis et défis (version 5)
+- **Partager sa maison** : ☰ → 🌍 Partager. Elle apparaît dans la Galerie et vos amis la trouvent avec votre pseudo (Mes parties → 🏘️ Galerie & amis → « Visiter un ami »). Les visiteurs regardent sans rien modifier et peuvent l'aimer. Le courrier et le journal restent privés.
+- **Défis de la semaine** : 3 défis, les mêmes pour tout le monde, renouvelés le lundi. ☰ → 🏆 Défis pour suivre et récupérer 500 § ; Mes parties → 🏆 Défis pour le classement. Les parties « hors classement » ne comptent pas.
+- **Arbre généalogique** : ☰ → 🌳 Arbre.
+
+## Application et hors ligne (version 5.5)
+- **Installer** : dans Chrome (Android), menu ⋮ → « Installer l'application » ; sur iPhone, Partager → « Sur l'écran d'accueil ».
+- **Hors ligne** : une partie déjà ouverte sur le téléphone continue sans réseau ; elle est envoyée automatiquement au retour de la connexion (« ⏳ à synchroniser » dans la liste).
+- **Notifications** : ☰ → Réglages → 🔔. Quand le jeu reste ouvert en arrière-plan, le temps continue et vous êtes prévenu (retour du travail, décision au travail, faim). Jeu fermé = temps arrêté, donc pas de notification.
+
+## La ville visible (version 6)
+- **Sorties visibles** : boîte aux lettres → « Sortir en ville », choisissez qui part, puis Parc, Café du Port ou Salle de sport. Vos sims arrivent vraiment sur place, croisent des habitants de Balouville et utilisent tout ce qu'il y a (café et repas au comptoir, glaces, toboggan, tapis de course, sauna…). La maison continue de vivre pendant ce temps. Touchez « 🏠 Rentrer » quand vous voulez ; au bout de 6 h, tout le monde rentre seul. Pas de construction pendant une sortie. Les autres lieux (cinéma, musée…) restent des sorties hors écran.
+- **Passants** : en journée, des voisins marchent sur le trottoir. Touchez-les pour les saluer ou les inviter à entrer.
+- **Toits** : ☰ → « Afficher les toits ». Les maisons en L ou en T ont maintenant un toit qui suit leur forme.
+- **Escalier droit** : Achat → Construction. Il prend deux cases ; on monte par la case la plus haute.

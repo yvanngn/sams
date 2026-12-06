@@ -145,7 +145,11 @@ test.describe('Parcours du joueur', () => {
     await tapTile(page, 2.5, 2.5);
     await page.getByTestId('confirm-place').click();
     await page.locator('[data-mode=vie]').click();
-    await evalGame(page, (g) => { g.state.time.minute = 10 * 60; }, null);
+    await evalGame(page, (g) => {
+      g.state.time.minute = 10 * 60;
+      // éloigner les sims du téléphone pour que le toucher vise bien l'objet
+      for (const s of g.state.sims) { s.pos = { x: 8.5, y: 8.5, l: 0 }; s.path = []; s.queue = []; s.nextAutonomy = 1e9; }
+    }, null);
     await tapObject(page, 'telephone');
     await wheelOption(page, 'Inviter');
     await expect(page.locator('.sheet h2', { hasText: 'Voisinage' })).toBeVisible({ timeout: 20_000 });
@@ -176,7 +180,7 @@ test.describe('Parcours du joueur', () => {
     await tapObject(page, 'boite-lettres');
     await wheelOption(page, 'Sortir en ville');
     await expect(page.locator('.sheet h2', { hasText: 'Sortir en ville' })).toBeVisible({ timeout: 20_000 });
-    await page.locator('.sheet .item', { hasText: 'Parc' }).getByRole('button', { name: 'Y aller' }).click();
+    await page.locator('.sheet .item', { hasText: 'Médiathèque' }).getByRole('button', { name: 'Y aller' }).click();
     expect(await evalGame(page, (g) => g.selected.away?.reason, null)).toBe('sortie');
     await page.locator('[data-panel=sim]').click();
     await expect(page.locator('.sheet')).toContainText('Souhaits');
@@ -199,5 +203,61 @@ test.describe('Parcours du joueur', () => {
       [...document.querySelectorAll('.hud-top > *, .modes')].map((e) => e.getBoundingClientRect()).filter((r) => r.right > window.innerWidth + 1 || r.left < -1).length,
     );
     expect(off).toBe(0);
+  });
+});
+
+test.describe('Version 5', () => {
+  test('défis, partage, galerie et visite en lecture seule', async ({ page }) => {
+    await register(page);
+    await newGame(page, 'lilas-7', 0);
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByTestId('menu-challenges').click();
+    await expect(page.locator('.sheet h2', { hasText: 'Défis de la semaine' })).toBeVisible();
+    await expect(page.locator('.sheet .challenge')).toHaveCount(3);
+    await page.keyboard.press('Escape');
+    await page.locator('.sheet-backdrop').first().click({ position: { x: 10, y: 10 } }).catch(() => null);
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByTestId('menu-share').click();
+    await page.getByTestId('share-toggle').click();
+    await expect(page.getByTestId('share-toggle')).toContainText('Ne plus partager');
+    await evalGame(page, (g) => g.quit(), null);
+    await page.getByTestId('gallery').click();
+    await page.locator('[data-testid=gallery-item]').first().getByRole('button', { name: 'Visiter' }).click();
+    await expect(page.locator('.visit-banner')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-mode=construction]')).toBeHidden();
+    if (process.env.SHOT) await page.screenshot({ path: '/tmp/visit.png' });
+    await page.getByTestId('leave-visit').click();
+    await expect(page.getByRole('heading', { name: '🏘️ Galerie' })).toBeVisible();
+  });
+});
+
+test.describe('Version 5.5', () => {
+  test('hors ligne : la partie est gardée puis synchronisée', async ({ page, context }) => {
+    await register(page);
+    await newGame(page, 'lilas-7', 0);
+    const id = await evalGame(page, (g) => g.saveId, null);
+    await context.setOffline(true);
+    await evalGame(page, async (g) => { g.state.households[0].money += 5; g.dirty = true; await g.save(true); }, null);
+    const local = await page.evaluate((i) => JSON.parse(localStorage.getItem(`sams.local.${i}`) ?? '{}').synced, id);
+    expect(local).toBe(false);
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(() => page.evaluate((i) => JSON.parse(localStorage.getItem(`sams.local.${i}`) ?? '{}').synced, id), { timeout: 15_000 }).toBe(true);
+    const sw = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()));
+    expect(sw).toBe(true);
+  });
+});
+
+test.describe('Version 6', () => {
+  test('sortie visible au parc puis retour à la maison', async ({ page }) => {
+    await register(page);
+    await newGame(page, 'lilas-7', 0);
+    await evalGame(page, (g) => { g.state.time.minute = 10 * 60; }, null);
+    await evalGame(page, (g) => g.goToTown('parc', [g.selected.id]), null);
+    await expect(page.getByTestId('leave-town')).toBeVisible();
+    expect(await evalGame(page, (g) => g.state.lotId, null)).toBe('public-parc');
+    await expect(page.locator('[data-mode=construction]')).toBeHidden();
+    await page.getByTestId('leave-town').click();
+    expect(await evalGame(page, (g) => [g.state.lotId, g.state.sims.some((s: any) => s.away)], null)).toEqual(['lilas-7', false]);
   });
 });

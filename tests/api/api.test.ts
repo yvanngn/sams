@@ -169,3 +169,55 @@ describe('sécurité', () => {
     expect(r.headers['x-content-type-options']).toBe('nosniff');
   });
 });
+
+describe('V4.5', () => {
+  it('déménagement atomique et cohérence de progression', async () => {
+    const { body } = await register('Demenageur' + Math.floor(Math.random() * 1e6));
+    const g = game();
+    g.households[0].money = 0;
+    const c = await app.inject({ method: 'POST', url: '/api/saves', headers: auth(body.token), payload: { state: g } });
+    expect(c.statusCode).toBe(201);
+    const id = c.json().id;
+    // temps qui recule : refusé
+    const back = structuredClone(g); back.time.day = g.time.day - 1;
+    expect((await app.inject({ method: 'PUT', url: `/api/saves/${id}`, headers: auth(body.token), payload: { state: back } })).statusCode).toBe(400);
+    // fortune soudaine : acceptée mais hors classement
+    const rich = structuredClone(g); rich.households[0].money = 900000;
+    const p = await app.inject({ method: 'PUT', url: `/api/saves/${id}`, headers: auth(body.token), payload: { state: rich } });
+    expect(p.json().unranked).toBe(true);
+    // déménagement : une seule partie à la fin, toujours hors classement
+    const m = await app.inject({ method: 'POST', url: `/api/saves/${id}/relocate`, headers: auth(body.token), payload: { lotId: 'domaine' } });
+    expect(m.statusCode).toBe(201);
+    expect(m.json().state.lotId).toBe('domaine');
+    expect(m.json().state.unranked).toBe(true);
+    const list = await app.inject({ method: 'GET', url: '/api/saves', headers: auth(body.token) });
+    expect(list.json().filter((x: { lotId: string }) => x.lotId === 'lilas-3' || x.lotId === 'domaine').map((x: { lotId: string }) => x.lotId)).toEqual(['domaine']);
+  });
+});
+
+describe('V5 social', () => {
+  it('partage, galerie, visite, j’aime, défis', async () => {
+    const a = await register('Alice' + Math.floor(Math.random() * 1e6));
+    const b = await register('Bob' + Math.floor(Math.random() * 1e6));
+    const c = await app.inject({ method: 'POST', url: '/api/saves', headers: auth(a.body.token), payload: { state: game() } });
+    const id = c.json().id;
+    // privée : invisible
+    expect((await app.inject({ method: 'GET', url: `/api/gallery/${id}`, headers: auth(b.body.token) })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'PUT', url: `/api/saves/${id}/share`, headers: auth(b.body.token), payload: { shared: true } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'PUT', url: `/api/saves/${id}/share`, headers: auth(a.body.token), payload: { shared: true } })).json().shared).toBe(true);
+    const gal = (await app.inject({ method: 'GET', url: '/api/gallery', headers: auth(b.body.token) })).json();
+    expect(gal.some((x: { id: number }) => x.id === id)).toBe(true);
+    const pl = (await app.inject({ method: 'GET', url: `/api/players/${encodeURIComponent((a.body as { pseudo?: string }).pseudo ?? '')}`, headers: auth(b.body.token) }));
+    expect(pl.statusCode).toBe(200);
+    const v = (await app.inject({ method: 'GET', url: `/api/gallery/${id}`, headers: auth(b.body.token) })).json();
+    expect(v.state.lotId).toBe('lilas-3');
+    expect(v.state.mail).toEqual([]);
+    // j'aime : une seule fois, pas pour soi
+    expect((await app.inject({ method: 'POST', url: `/api/gallery/${id}/like`, headers: auth(b.body.token) })).json().likes).toBe(1);
+    expect((await app.inject({ method: 'POST', url: `/api/gallery/${id}/like`, headers: auth(b.body.token) })).json().likes).toBe(1);
+    expect((await app.inject({ method: 'POST', url: `/api/gallery/${id}/like`, headers: auth(a.body.token) })).statusCode).toBe(400);
+    // défis
+    const w = (await app.inject({ method: 'GET', url: '/api/challenges', headers: auth(a.body.token) })).json();
+    expect(w.challenges.length).toBe(3);
+  });
+});

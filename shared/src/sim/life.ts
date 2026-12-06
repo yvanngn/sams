@@ -13,6 +13,14 @@ import {
   gardenAction, perkDecay, weatherDecay, rewardFor, workTick, workDayResult,
 } from './life2';
 
+import { startAction, doAction } from './actions';
+export * from './actions';
+import { autonomy } from './autonomy';
+export * from './autonomy';
+import { updatePet } from './pets';
+export * from './pets';
+import { inviteNeighbor } from './household';
+export * from './household';
 export type Target =
   | { kind: 'obj'; id: string }
   | { kind: 'sim'; id: string }
@@ -22,26 +30,26 @@ export type Target =
 
 export interface ActionOption { def: ActionDef; enabled: boolean; reason?: string }
 
-const WALK_SPEED = 2.6; // cases / minute de jeu
-const NEED_DECAY: Record<NeedKey, number> = { faim: 0.085, soif: 0.12, energie: 0.062, hygiene: 0.055, distraction: 0.075, social: 0.045 };
+export const WALK_SPEED = 2.6; // cases / minute de jeu
+export const NEED_DECAY: Record<NeedKey, number> = { faim: 0.085, soif: 0.12, energie: 0.062, hygiene: 0.055, distraction: 0.075, social: 0.045 };
 
 export const isAdultish = (s: { stage: string }) => s.stage === 'adulte' || s.stage === 'senior';
 export const simById = (state: GameState, id?: string) => state.sims.find((s) => s.id === id);
 export const householdOf = (state: GameState, sim: Sim): Household | undefined => state.households.find((h) => h.id === sim.householdId);
 
-function sleeping(s: Sim) {
+export function sleeping(s: Sim) {
   const q = s.queue[0];
   return (q?.started && ACTIONS[q.def]?.anim === 'sleep') || s.react?.anim === 'sleep';
 }
 
-function objUsable(state: GameState, sim: Sim, o: PlacedObject) {
+export function objUsable(state: GameState, sim: Sim, o: PlacedObject) {
   if (!o.householdId) return true;
   if (o.householdId === sim.householdId) return true;
   if (sim.visitor) return true;
   return false;
 }
 
-function capacity(o: PlacedObject) {
+export function capacity(o: PlacedObject) {
   const d = CATALOG_BY_ID[o.type];
   if (!d) return 1;
   if (d.cat === 'camping' && o.type === 'tente') return 2;
@@ -51,7 +59,7 @@ function capacity(o: PlacedObject) {
   return 1;
 }
 
-function usersOf(state: GameState, objId: string, except?: string) {
+export function usersOf(state: GameState, objId: string, except?: string) {
   return state.sims.filter((s) => s.id !== except && !s.away && s.queue[0]?.objId === objId && s.queue[0].started).length;
 }
 
@@ -155,7 +163,7 @@ export function availableActions(state: GameState, simId: string, target: Target
   return out;
 }
 
-function hasPantry(h: Household, kind: 'nourriture' | 'boisson') {
+export function hasPantry(h: Household, kind: 'nourriture' | 'boisson') {
   return Object.entries(h.pantry).some(([p, n]) => n > 0 && PRODUCTS_BY_ID[p]?.kind === kind);
 }
 
@@ -205,7 +213,7 @@ export function cancelAction(state: GameState, simId: string, actionUid: string)
   } else sim.queue.splice(i, 1);
 }
 
-function endAction(state: GameState, sim: Sim, _completed: boolean) {
+export function endAction(state: GameState, sim: Sim, _completed: boolean) {
   const q = sim.queue.shift();
   if (q?.simId) {
     const other = simById(state, q.simId);
@@ -249,7 +257,7 @@ export function tick(state: GameState, minutes: number) {
   }
 }
 
-function step(state: GameState, m: number, occ: Occupancy) {
+export function step(state: GameState, m: number, occ: Occupancy) {
   const before = state.time.minute;
   state.time.minute += m;
   state.stats.playMinutes += m;
@@ -273,7 +281,7 @@ function step(state: GameState, m: number, occ: Occupancy) {
   for (const h of state.households) for (const p of h.pets) updatePet(state, h, p, m, occ);
 }
 
-function onMinute(state: GameState, minute: number, occ: Occupancy) {
+export function onMinute(state: GameState, minute: number, occ: Occupancy) {
   const wd = weekday(state.time.day);
   if (minute % 60 === 0) hourV34(state, minute / 60, (id) => inviteNeighbor(state, id));
   if (minute === 7 * 60) for (const s of state.sims) if (!s.visitor) refreshWishes(state, s);
@@ -288,6 +296,7 @@ function onMinute(state: GameState, minute: number, occ: Occupancy) {
     }
   for (const sim of state.sims) {
     if (sim.away || sim.visitor || sim.stage === 'bebe') continue;
+    if (state.town) continue; // en ville : pas de départ au travail ni à l'école
     // travail
     if (sim.job) {
       const c = CAREERS_BY_ID[sim.job.careerId];
@@ -324,7 +333,7 @@ function onMinute(state: GameState, minute: number, occ: Occupancy) {
   void occ;
 }
 
-function leaveFor(state: GameState, sim: Sim, reason: 'travail' | 'ecole' | 'courses' | 'balade', minutesAway?: number) {
+export function leaveFor(state: GameState, sim: Sim, reason: 'travail' | 'ecole' | 'courses' | 'balade', minutesAway?: number) {
   const now = absMinute(state);
   let until = now + (minutesAway ?? 60);
   if (reason === 'travail' && sim.job) {
@@ -342,7 +351,7 @@ function leaveFor(state: GameState, sim: Sim, reason: 'travail' | 'ecole' | 'cou
   sim.away = { reason, until };
 }
 
-function returnHome(state: GameState, sim: Sim) {
+export function returnHome(state: GameState, sim: Sim) {
   const reason = sim.away!.reason;
   const place = sim.away!.place;
   const ex = exitPoint(state);
@@ -422,7 +431,7 @@ function returnHome(state: GameState, sim: Sim) {
   }
 }
 
-function carQuality(state: GameState, sim: Sim) {
+export function carQuality(state: GameState, sim: Sim) {
   const cars = state.objects.filter((o) => o.householdId === sim.householdId && CATALOG_BY_ID[o.type]?.fx?.includes('car'));
   return cars.reduce((a, o) => Math.max(a, CATALOG_BY_ID[o.type].quality ?? 1), 0);
 }
@@ -446,7 +455,8 @@ export function sendMail(state: GameState, householdId: string, from: string, su
   if (state.mail.length > 80) state.mail.splice(0, state.mail.length - 80);
 }
 
-function onNewDay(state: GameState) {
+export function onNewDay(state: GameState) {
+  if (state.town) return; // la maison gère la journée (factures, âges…)
   const day = state.time.day;
   for (const h of state.households) {
     // petites annonces du jour
@@ -496,11 +506,11 @@ function onNewDay(state: GameState) {
   log(state, `Nouveau jour : ${['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][weekday(day)]} (jour ${day + 1})`, 'info', false);
 }
 
-function clampNeeds(sim: Sim) {
+export function clampNeeds(sim: Sim) {
   for (const k of Object.keys(sim.needs) as NeedKey[]) sim.needs[k] = clamp(sim.needs[k], 0, 100);
 }
 
-function decorBonus(state: GameState, sim: Sim) {
+export function decorBonus(state: GameState, sim: Sim) {
   let d = 0;
   for (const o of state.objects) {
     if (o.l !== sim.pos.l) continue;
@@ -518,7 +528,7 @@ export function moodOf(state: GameState, sim: Sim) {
   return simMood(state, sim, decorBonus(state, sim) + tm);
 }
 
-function updateSim(state: GameState, sim: Sim, m: number, occ: Occupancy) {
+export function updateSim(state: GameState, sim: Sim, m: number, occ: Occupancy) {
   const now = absMinute(state);
   // besoins
   const kid = sim.stage === 'enfant';
@@ -585,7 +595,7 @@ function updateSim(state: GameState, sim: Sim, m: number, occ: Occupancy) {
 
 // ——————————————————————————————————— Exécution d'une action
 
-function targetGoals(state: GameState, sim: Sim, q: ActionRun, occ: Occupancy): { goals: Pt[]; allow?: Set<string>; standOn?: Pt } | null {
+export function targetGoals(state: GameState, sim: Sim, q: ActionRun, occ: Occupancy): { goals: Pt[]; allow?: Set<string>; standOn?: Pt } | null {
   const def = ACTIONS[q.def];
   if (q.tile) return { goals: [q.tile] };
   if (q.objId) {
@@ -624,9 +634,9 @@ function targetGoals(state: GameState, sim: Sim, q: ActionRun, occ: Occupancy): 
   return { goals: [] }; // action sur soi
 }
 
-const SIT_ANIMS = new Set(['eat', 'type', 'write', 'read']);
+export const SIT_ANIMS = new Set(['eat', 'type', 'write', 'read']);
 
-function freeSeatsNear(state: GameState, sim: Sim, o: PlacedObject) {
+export function freeSeatsNear(state: GameState, sim: Sim, o: PlacedObject) {
   const tiles = objTiles(o);
   return state.objects.filter((c) => {
     if (c.l !== o.l || !isSeat(c.type) || c.id === o.id) return false;
@@ -636,7 +646,7 @@ function freeSeatsNear(state: GameState, sim: Sim, o: PlacedObject) {
   }).flatMap((c) => objTiles(c).slice(0, 1));
 }
 
-function moveAlong(sim: Sim, m: number): boolean {
+export function moveAlong(sim: Sim, m: number): boolean {
   let budget = WALK_SPEED * m;
   while (budget > 0 && sim.path.length) {
     const n = sim.path[0];
@@ -666,7 +676,7 @@ function moveAlong(sim: Sim, m: number): boolean {
   return sim.path.length === 0;
 }
 
-function fail(state: GameState, sim: Sim, msg: string) {
+export function fail(state: GameState, sim: Sim, msg: string) {
   bubble(state, sim, '❓', 30);
   const q = sim.queue[0];
   if (q?.objId) (sim.avoid ??= {})[q.objId] = absMinute(state) + 180;
@@ -674,7 +684,7 @@ function fail(state: GameState, sim: Sim, msg: string) {
   endAction(state, sim, false);
 }
 
-function processAction(state: GameState, sim: Sim, q: ActionRun, m: number, occ: Occupancy) {
+export function processAction(state: GameState, sim: Sim, q: ActionRun, m: number, occ: Occupancy) {
   const def = ACTIONS[q.def];
   if (!q.started) {
     // calcul du chemin
@@ -712,7 +722,7 @@ function processAction(state: GameState, sim: Sim, q: ActionRun, m: number, occ:
   doAction(state, sim, q, def, m);
 }
 
-function face(sim: Sim, x: number, y: number) {
+export function face(sim: Sim, x: number, y: number) {
   orient(sim, x - sim.pos.x, y - sim.pos.y);
 }
 
@@ -729,663 +739,6 @@ export function seatFacing(rot: number): { dx: number; dy: number } {
   return [{ dx: 0, dy: 1 }, { dx: -1, dy: 0 }, { dx: 0, dy: -1 }, { dx: 1, dy: 0 }][rot % 4];
 }
 
-const SEATS = new Set(['chaise', 'chaise-pliante', 'fauteuil', 'canape', 'tabouret', 'chaise-bureau', 'banc', 'pouf', 'canape-angle', 'chaise-design', 'fauteuil-oeuf', 'transat']);
+export const SEATS = new Set(['chaise', 'chaise-pliante', 'fauteuil', 'canape', 'tabouret', 'chaise-bureau', 'banc', 'pouf', 'canape-angle', 'chaise-design', 'fauteuil-oeuf', 'transat']);
 export const isSeat = (type: string) => SEATS.has(type);
 
-function startAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef | undefined, _m: number) {
-  const h = householdOf(state, sim);
-  const now = absMinute(state);
-  // actions spéciales
-  switch (q.def) {
-    case '__aller':
-      return endAction(state, sim, true);
-    case '__travail':
-      return leaveFor(state, sim, 'travail');
-    case '__ecole':
-      return leaveFor(state, sim, 'ecole');
-    case '__partir': {
-      // un visiteur rentre chez lui
-      state.sims = state.sims.filter((s) => s.id !== sim.id);
-      log(state, `${sim.firstName} rentre chez lui/elle.`, 'social', false);
-      return;
-    }
-  }
-  if (!def) return endAction(state, sim, false);
-  const obj = q.objId ? state.objects.find((o) => o.id === q.objId) : undefined;
-  if (q.objId && !obj) return fail(state, sim, 'l’objet a disparu');
-  if (obj) {
-    // objet occupé ?
-    if (usersOf(state, obj.id, sim.id) >= capacity(obj)) {
-      q.waited = (q.waited ?? 0) + 1;
-      bubble(state, sim, '⏳', 5);
-      if (q.waited > 90) return fail(state, sim, `${CATALOG_BY_ID[obj.type]?.name} est occupé`);
-      return;
-    }
-    const tiles = objTiles(obj);
-    const cx = tiles.reduce((a, t) => a + t.x, 0) / tiles.length + 0.5;
-    const cy = tiles.reduce((a, t) => a + t.y, 0) / tiles.length + 0.5;
-    const seat = def.spot !== 'on' ? state.objects.find((c) => isSeat(c.type) && c.l === sim.pos.l && objTiles(c).some((t) => t.x === Math.floor(sim.pos.x) && t.y === Math.floor(sim.pos.y))) : undefined;
-    if (seat) {
-      q.seatId = seat.id;
-      sim.pos = { x: Math.floor(sim.pos.x) + 0.5, y: Math.floor(sim.pos.y) + 0.5, l: sim.pos.l };
-      face(sim, cx, cy);
-    }
-    if (def.spot === 'on') {
-      const used = usersOf(state, obj.id, sim.id);
-      const t = tiles[Math.min(tiles.length - 1, used * Math.max(1, Math.floor(tiles.length / 2)))];
-      sim.pos = { x: t.x + 0.5, y: t.y + 0.5, l: obj.l };
-      if (tiles.length >= 4 && used === 0) sim.pos = { x: tiles[0].x + 0.5, y: cy, l: obj.l };
-      // assis ou couché dans le sens du meuble
-      const f = seatFacing(obj.rot);
-      orient(sim, f.dx, f.dy);
-    } else if (!seat) face(sim, cx, cy);
-  }
-  if (q.def === 'dormir' && sim.needs.energie > 88) {
-    bubble(state, sim, '🙅', 20);
-    if (!q.auto) log(state, `${sim.firstName} n'a pas sommeil.`, 'info');
-    return endAction(state, sim, false);
-  }
-  // coût / garde-manger
-  if (def.usesPantry && h) {
-    const prod = takePantry(h, def.usesPantry, sim.tastes.food);
-    if (prod) {
-      q.product = prod;
-      const p = PRODUCTS_BY_ID[prod];
-      if (p?.tasteMatch && p.tasteMatch === sim.tastes.food) {
-        addMoodlet(state, sim, 'plat-prefere', `Mon plat préféré : ${p.name.toLowerCase()} !`, 10, 240);
-        lifeEvent(state, sim, { kind: 'eatfav' });
-      }
-      else if (p?.bonus) addMoodlet(state, sim, 'bon-repas', 'Bon repas', 4 * p.bonus, 180);
-    } else if (def.cost) {
-      if (h.money < def.cost) return fail(state, sim, 'plus de provisions et pas assez d’argent');
-      h.money -= def.cost;
-    }
-  } else if (def.cost && h) {
-    if (h.money < def.cost) return fail(state, sim, 'pas assez d’argent');
-    h.money -= def.cost;
-  }
-  // utilitaires : ouvrent une fenêtre de l'interface
-  if (h) {
-    const open = (panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe' | 'outing' | 'bank' | 'rewards', delivery?: boolean) => emit(state, { type: 'open', panel, simId: sim.id, householdId: h.id, delivery });
-    switch (q.def) {
-      case 'courrier':
-        open('mail');
-        break;
-      case 'journal':
-      case 'chercher-emploi':
-        open('jobs');
-        break;
-      case 'commander':
-        open('store', true);
-        break;
-      case 'adopter':
-        open('pets');
-        break;
-      case 'inviter':
-        open('neighbors');
-        break;
-      case 'changer-tenue':
-        open('wardrobe');
-        break;
-      case 'sortir':
-        open('outing');
-        break;
-      case 'banque':
-        open('bank');
-        break;
-      case 'recompenses':
-        open('rewards');
-        return endAction(state, sim, true);
-      case 'aller-courses':
-        leaveFor(state, sim, 'courses', 60);
-        open('store', false);
-        return;
-      case 'conduire':
-        log(state, `${sim.firstName} part faire un tour en voiture.`, 'info');
-        emit(state, { type: 'sound', id: 'car' });
-        leaveFor(state, sim, 'balade', 90);
-        return;
-    }
-  }
-  if (obj) {
-    const why = objActionOk(state, obj, q.def);
-    if (why) return fail(state, sim, why);
-  }
-  // interactions sociales
-  if (def.spot === 'sim' && q.simId) {
-    const other = simById(state, q.simId)!;
-    if (other.stage === 'bebe') {
-      face(sim, other.pos.x, other.pos.y);
-      babyCare(state, sim, other, q.def);
-      q.started = true;
-      bubble(state, sim, def.icon, 15);
-      emit(state, { type: 'sound', id: 'love', simId: sim.id });
-      return;
-    }
-    if (q.def === 'aider-devoirs' && other.school) other.school.grade = Math.min(100, other.school.grade + 4);
-    face(sim, other.pos.x, other.pos.y);
-    face(other, sim.pos.x, sim.pos.y);
-    if (!socialOutcome(state, sim, other, def)) return endAction(state, sim, false);
-    if (other.queue[0]?.started && ACTIONS[other.queue[0].def]?.anim === 'sleep') {
-      other.queue.shift();
-      addMoodlet(state, other, 'reveille', 'Réveillé(e) en sursaut', -8, 120);
-    }
-    other.react = { anim: def.anim, until: now + def.duration, withId: sim.id };
-  }
-  if (def.spot === 'pet' && q.petId && h) {
-    const pet = h.pets.find((p) => p.id === q.petId) ?? state.households.flatMap((x) => x.pets).find((p) => p.id === q.petId);
-    if (pet) {
-      face(sim, pet.pos.x, pet.pos.y);
-      pet.path = [];
-      pet.wanderAt = now + def.duration + 5;
-      if (q.def === 'nourrir-animal') pet.needs.faim = 100;
-      if (q.def === 'caresser') pet.needs.affection = Math.min(100, pet.needs.affection + 40);
-      if (q.def === 'jouer-animal') pet.needs.affection = Math.min(100, pet.needs.affection + 30);
-    }
-  }
-  q.started = true;
-  bubble(state, sim, def.icon, Math.min(def.duration, 30));
-  const snd = ANIM_SOUND[def.anim];
-  if (snd) emit(state, { type: 'sound', id: snd, simId: sim.id });
-}
-
-const ANIM_SOUND: Record<string, string> = {
-  eat: 'eat', drink: 'drink', shower: 'shower', sleep: 'sleep', talk: 'babble', laugh: 'laugh', fight: 'fight', music: 'music',
-  paint: 'paint', type: 'type', build: 'tools', sculpt: 'tools', cook: 'tools', dance: 'dance', juggle: 'juggle', hug: 'love', kiss: 'love',
-  pet: 'pet', play: 'laugh', toilet: 'door', exercise: 'dance',
-};
-
-function takePantry(h: Household, kind: 'nourriture' | 'boisson', fav: string): string | null {
-  const avail = Object.entries(h.pantry).filter(([p, n]) => n > 0 && PRODUCTS_BY_ID[p]?.kind === kind);
-  if (!avail.length) return null;
-  avail.sort((a, b) => (PRODUCTS_BY_ID[b[0]].tasteMatch === fav ? 1 : 0) - (PRODUCTS_BY_ID[a[0]].tasteMatch === fav ? 1 : 0));
-  const [p] = avail[0];
-  h.pantry[p] -= 1;
-  if (h.pantry[p] <= 0) delete h.pantry[p];
-  return p;
-}
-
-function socialOutcome(state: GameState, sim: Sim, other: Sim, def: ActionDef): boolean {
-  const so = def.social!;
-  const r = getRel(state, sim.id, other.id);
-  const charisme = sim.skills.charisme;
-  if (so.hostile) {
-    r.amitie = clamp(r.amitie + so.amitie, -100, 100);
-    r.amour = clamp(r.amour + (so.amour ?? 0), 0, 100);
-    if (r.amour < 20) r.together = false;
-    sim.kindness = clamp(sim.kindness - 1, -100, 100);
-    other.kindness = clamp(other.kindness - 1, -100, 100);
-    addMoodlet(state, other, 'agresse', def.id === 'se-battre' ? 'S’est fait frapper !' : 'Insulté(e)', def.id === 'se-battre' ? -20 : -10, 240);
-    if (def.id === 'se-battre') {
-      lifeEvent(state, sim, { kind: 'bagarre' });
-      lifeEvent(state, other, { kind: 'bagarre' });
-      const win = sim.skills.sport + Math.random() * 4 > other.skills.sport + Math.random() * 4;
-      addMoodlet(state, win ? sim : other, 'victoire', 'A gagné la bagarre', 6, 180);
-      addMoodlet(state, win ? other : sim, 'defaite', 'A perdu la bagarre', -12, 240);
-      log(state, `🥊 ${sim.firstName} et ${other.firstName} se battent ! ${win ? sim.firstName : other.firstName} l'emporte.`, 'social');
-    }
-    r.statut = relStatus(r);
-    return true;
-  }
-  const otherMood = moodOf(state, other);
-  let chance = 0.55 + r.amitie / 200 + (otherMood - 50) / 200 + other.kindness / 400 + charisme * 0.03;
-  if (so.romantic) chance += r.amour / 250 - 0.1;
-  if (other.kindness < -50) chance -= 0.15;
-  chance = clamp(chance, 0.08, 0.97);
-  const ok = Math.random() < chance;
-  if (!ok) {
-    r.amitie = clamp(r.amitie - 4, -100, 100);
-    addMoodlet(state, sim, 'rejet', 'Rejeté(e)', -10, 180);
-    lifeEvent(state, sim, { kind: 'rejet' });
-    bubble(state, sim, '💔', 20);
-    bubble(state, other, '😒', 20);
-    log(state, `${other.firstName} n'a pas apprécié : « ${def.label} »`, 'social');
-    emit(state, { type: 'sound', id: 'sad' });
-    r.statut = relStatus(r);
-    return false;
-  }
-  const before = relStatus(r);
-  const fm = (sim.traits ?? []).reduce((a, t) => a * (TRAITS_BY_ID[t]?.friend ?? 1), 1) * (sim.perks?.includes('charmant') ? 1.3 : 1);
-  const lm = (sim.traits ?? []).reduce((a, t) => a * (TRAITS_BY_ID[t]?.love ?? 1), 1);
-  r.amitie = clamp(r.amitie + so.amitie * (1 + charisme * 0.05) * fm, -100, 100);
-  r.amour = clamp(r.amour + (so.amour ?? 0) * lm, 0, 100);
-  if (def.id === 'demander-couple') {
-    r.together = true;
-    log(state, `💞 ${sim.firstName} et ${other.firstName} sont en couple !`, 'social');
-    emit(state, { type: 'sound', id: 'fanfare' });
-    addMoodlet(state, sim, 'couple', 'En couple !', 15, 1440);
-    addMoodlet(state, other, 'couple', 'En couple !', 15, 1440);
-  }
-  if (def.id === 'emmenager' && other.visitor) moveInVisitor(state, sim, other);
-  if (def.id === 'avoir-bebe') {
-    const h = householdOf(state, sim);
-    if (h && !h.expecting) {
-      h.expecting = { due: state.time.day + 3, parents: [sim.id, other.id] };
-      log(state, `👶 ${sim.firstName} et ${other.firstName} attendent un heureux événement ! (dans 3 jours)`, 'social');
-      emit(state, { type: 'sound', id: 'love' });
-    }
-  }
-  if (def.id === 'embrasser') lifeEvent(state, sim, { kind: 'action', target: 'embrasser' });
-  if (def.id === 'dire-au-revoir' && other.visitor) other.visitor.leaveAt = absMinute(state);
-  r.statut = relStatus(r);
-  if (r.statut !== before && ['amis', 'meilleurs amis', 'amoureux'].includes(r.statut)) lifeEvent(state, sim, { kind: 'friend' });
-  if (r.statut !== before && ['amis', 'meilleurs amis', 'amoureux'].includes(r.statut)) log(state, `${sim.firstName} et ${other.firstName} sont désormais ${r.statut} !`, 'social');
-  return true;
-}
-
-function moveInVisitor(state: GameState, host: Sim, v: Sim) {
-  const h = householdOf(state, host);
-  if (!h) return;
-  const nid = v.visitor!.neighborId;
-  v.visitor = undefined;
-  v.householdId = h.id;
-  h.simIds.push(v.id);
-  v.queue = [];
-  state.neighbors = state.neighbors.filter((n) => n.id !== nid);
-  const r = getRel(state, host.id, v.id);
-  r.together = true;
-  r.statut = 'en couple';
-  log(state, `🏡 ${v.firstName} emménage avec la famille ${h.name} !`, 'social');
-  addMoodlet(state, host, 'emmenage', 'Vit avec l’être aimé', 20, 2880);
-  addMoodlet(state, v, 'emmenage', 'Nouvelle vie à deux', 20, 2880);
-}
-
-function doAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef, m: number) {
-  const h = householdOf(state, sim);
-  const obj = q.objId ? state.objects.find((o) => o.id === q.objId) : undefined;
-  if (q.objId && !obj) return endAction(state, sim, false);
-  const quality = obj ? (CATALOG_BY_ID[obj.type]?.quality ?? 1) : 1;
-  q.progress += m;
-  if (def.effects) {
-    for (const [k, v] of Object.entries(def.effects) as [NeedKey, number][]) {
-      const mult = v > 0 ? quality : 1;
-      sim.needs[k] += v * mult * m + (v > 0 ? NEED_DECAY[k] * m : 0) * (k === 'energie' && def.anim === 'sleep' ? 0 : 1);
-    }
-  }
-  // l'autre participant d'une interaction profite aussi
-  if (def.spot === 'sim' && q.simId) {
-    const other = simById(state, q.simId);
-    if (other && def.effects?.social) other.needs.social = Math.min(100, other.needs.social + def.effects.social * m);
-    if (other && def.effects?.distraction) other.needs.distraction = Math.min(100, other.needs.distraction + def.effects.distraction * m * 0.7);
-    if (!other || other.away) return endAction(state, sim, false);
-  }
-  if (def.skill && def.skillRate) {
-    const cur = sim.skills[def.skill];
-    const mood = moodOf(state, sim);
-    const moodFactor = mood > 60 ? 1.25 : mood < 30 ? 0.5 : 1;
-    const tl = (sim.traits ?? []).reduce((a, t) => a * (TRAITS_BY_ID[t]?.learn?.[def.skill!] ?? 1), 1);
-    const gain = (def.skillRate / 60) * m * (1 / (1 + cur * 0.22)) * moodFactor * (quality > 1 ? 1.15 : 1) * tl;
-    const next = Math.min(10, cur + gain);
-    if (Math.floor(next) > Math.floor(cur)) {
-      log(state, `⭐ ${sim.firstName} atteint le niveau ${Math.floor(next)} en ${def.skill} !`, 'info');
-      emit(state, { type: 'sound', id: 'levelup' });
-      bubble(state, sim, '⭐', 30);
-      lifeEvent(state, sim, { kind: 'skill', target: def.skill, amount: Math.floor(next) });
-    }
-    sim.skills[def.skill] = next;
-    if (sim.tastes.hobby.toLowerCase().startsWith(def.skill.slice(0, 4))) addMoodlet(state, sim, 'passion', 'S’adonne à sa passion', 8, 120);
-  }
-  if (def.incomePerHourPerLevel && def.skill && h) {
-    const lvl = Math.floor(sim.skills[def.skill]);
-    if (lvl >= 1) {
-      const acc = (obj?.data?.acc as number | undefined) ?? 0;
-      const add = (def.incomePerHourPerLevel * lvl * m) / 60;
-      const total = acc + add;
-      if (obj) (obj.data ??= {}).acc = total % 1;
-      if (total >= 1) earn(state, h, Math.floor(total), true);
-    }
-  }
-  const full = def.untilFull && sim.needs[def.untilFull] >= 99.5 && q.progress > 4;
-  if (q.progress >= def.duration || full) {
-    finishAction(state, sim, q, def, obj);
-    endAction(state, sim, true);
-  }
-}
-
-function finishAction(state: GameState, sim: Sim, q: ActionRun, def: ActionDef, obj?: PlacedObject) {
-  const h = householdOf(state, sim);
-  if (obj && obj.type === 'potager') gardenAction(state, sim, obj, def.id);
-  if (def.id === 'devoirs' && sim.school) sim.school.homework = true;
-  if (def.id === 'faire-velo') addMoodlet(state, sim, 'velo', 'Belle balade à vélo', 8, 240);
-  if (def.id !== 'recolter') lifeEvent(state, sim, { kind: 'action', target: def.id });
-  if (def.incomePerHourPerLevel && def.skill && h) {
-    const lvl = Math.floor(sim.skills[def.skill]);
-    if (lvl >= 1 && q.progress >= def.duration * 0.9) {
-      const what = { peindre: 'une toile', sculpter: 'une sculpture', bricoler: 'un objet', 'ecrire-pc': 'une nouvelle', programmer: 'une appli', piano: 'un concert' }[def.id as string] ?? 'son travail';
-      const bonus = Math.round(lvl * lvl * 4);
-      earn(state, h, bonus);
-      log(state, `${sim.firstName} vend ${what} : +${bonus} §`, 'argent');
-    }
-  }
-  if (def.id === 'nager' || def.id === 'bain') addMoodlet(state, sim, 'detente', 'Détendu(e)', 8, 180);
-  if (def.id === 'dormir') {
-    const qual = obj ? CATALOG_BY_ID[obj.type]?.quality ?? 1 : 1;
-    if (qual < 0.8) addMoodlet(state, sim, 'dos', 'Mal au dos', -6, 240);
-    else if (qual >= 1.3) addMoodlet(state, sim, 'reposé', 'Nuit de rêve', 8, 300);
-  }
-  if (def.anim === 'eat' && q.product) {
-    /* moodlets déjà appliqués */
-  }
-}
-
-// ——————————————————————————————————— Libre arbitre
-
-export function autonomy(state: GameState, sim: Sim, occ: Occupancy) {
-  const now = absMinute(state);
-  if ((sim.nextAutonomy ?? 0) > now) return;
-  sim.nextAutonomy = now + 12 + Math.floor(Math.random() * 10);
-  const minute = state.time.minute;
-  const night = minute >= 22 * 60 || minute < 6 * 60;
-  // sommeil la nuit
-  if ((night && sim.needs.energie < 75) || sim.needs.energie < 25) {
-    if (tryNeed(state, sim, 'energie', occ, 'dormir')) return;
-  }
-  const order = (Object.keys(sim.needs) as NeedKey[]).filter((k) => k !== 'energie' || sim.needs.energie < 30).sort((a, b) => sim.needs[a] - sim.needs[b]);
-  for (const need of order) {
-    if (sim.needs[need] > 55) break;
-    if (need === 'social') {
-      if (trySocial(state, sim, occ)) return;
-      if (sim.needs.social < 30 && Math.random() < 0.5) {
-        queueAction(state, sim.id, 'telephoner', { kind: 'self' }, { auto: true });
-        return;
-      }
-      continue;
-    }
-    if (tryNeed(state, sim, need, occ)) return;
-    if (need === 'distraction') {
-      queueAction(state, sim.id, sim.skills.jonglage > 2 ? 'jongler' : 'danser', { kind: 'self' }, { auto: true });
-      return;
-    }
-  }
-  // s'occuper des bébés
-  if (!sim.visitor && isAdultish(sim)) {
-    const baby = state.sims.find((b) => b.stage === 'bebe' && b.householdId === sim.householdId && b.pos.l === sim.pos.l && !state.sims.some((o) => o.queue.some((q) => q.simId === b.id)) && Math.min(b.needs.faim, b.needs.hygiene, b.needs.social) < 35);
-    if (baby) {
-      const act = baby.needs.faim < 35 ? 'nourrir-bebe' : baby.needs.hygiene < 35 ? 'changer-bebe' : 'bercer';
-      queueAction(state, sim.id, act, { kind: 'sim', id: baby.id }, { auto: true });
-      return;
-    }
-  }
-  // devoirs en fin d'après-midi
-  if (sim.school && !sim.school.homework && state.time.minute >= 16 * 60 && state.time.minute < 21 * 60 && Math.random() < 0.5) {
-    if (tryNeedAction(state, sim, 'devoirs', occ)) return;
-  }
-  // s'occuper des animaux affamés
-  const hh = householdOf(state, sim);
-  if (hh && !sim.visitor && sim.stage !== 'enfant') {
-    const hungry = hh.pets.find((p) => p.needs.faim < 30 && p.pos.l === sim.pos.l && !state.sims.some((o) => o.queue.some((q) => q.petId === p.id)));
-    if (hungry && hh.money >= 3) {
-      queueAction(state, sim.id, 'nourrir-animal', { kind: 'pet', id: hungry.id }, { auto: true });
-      return;
-    }
-  }
-  // personnalité : les sims délaissés deviennent agressifs, les choyés sont adorables
-  if (sim.kindness <= -40 && Math.random() < 0.18) {
-    const victim = nearbySim(state, sim);
-    if (victim) {
-      queueAction(state, sim.id, Math.random() < 0.35 ? 'se-battre' : 'insulter', { kind: 'sim', id: victim.id }, { auto: true });
-      return;
-    }
-  }
-  if (sim.kindness >= 40 && Math.random() < 0.15) {
-    const friend = nearbySim(state, sim);
-    if (friend) {
-      queueAction(state, sim.id, Math.random() < 0.5 ? 'complimenter' : 'discuter', { kind: 'sim', id: friend.id }, { auto: true });
-      return;
-    }
-  }
-  // visiteurs : discuter avec la famille
-  if (sim.visitor && Math.random() < 0.5) {
-    if (trySocial(state, sim, occ)) return;
-  }
-  // flâner ou pratiquer un loisir
-  if (Math.random() < 0.25) {
-    if (tryNeed(state, sim, 'distraction', occ)) return;
-  }
-  if (Math.random() < 0.4) wander(state, sim, occ);
-}
-
-function nearbySim(state: GameState, sim: Sim) {
-  const c = state.sims.filter((s) => s.id !== sim.id && !s.away && s.pos.l === sim.pos.l && !sleeping(s));
-  c.sort((a, b) => Math.hypot(a.pos.x - sim.pos.x, a.pos.y - sim.pos.y) - Math.hypot(b.pos.x - sim.pos.x, b.pos.y - sim.pos.y));
-  return c[0];
-}
-
-function trySocial(state: GameState, sim: Sim, _occ: Occupancy) {
-  const other = nearbySim(state, sim);
-  if (!other) return false;
-  const r = getRel(state, sim.id, other.id);
-  let act = 'discuter';
-  if (r.amitie > 30 && Math.random() < 0.4) act = 'plaisanter';
-  if (r.amitie > 50 && Math.random() < 0.2) act = 'calin';
-  if (r.together && Math.random() < 0.25) act = 'embrasser';
-  queueAction(state, sim.id, act, { kind: 'sim', id: other.id }, { auto: true });
-  return true;
-}
-
-export function tryNeed(state: GameState, sim: Sim, need: NeedKey, occ: Occupancy, onlyAction?: string): boolean {
-  const h = householdOf(state, sim);
-  const cands: { o: PlacedObject; a: string; score: number }[] = [];
-  for (const o of state.objects) {
-    if (!objUsable(state, sim, o)) continue;
-    if ((sim.avoid?.[o.id] ?? 0) > absMinute(state)) continue;
-    const def = CATALOG_BY_ID[o.type];
-    if (!def) continue;
-    for (const a of def.actions) {
-      const ad = ACTIONS[a];
-      if (!ad || ad.satisfies !== need) continue;
-      if (onlyAction && a !== onlyAction) continue;
-      if (objActionOk(state, o, a)) continue;
-      if (a === 'devoirs' && !sim.school) continue;
-      if (a === 'sieste' && need === 'energie' && !onlyAction) continue;
-      if (ad.usesPantry && h && !hasPantry(h, ad.usesPantry) && h.money < (ad.cost ?? 0)) continue;
-      if (!ad.usesPantry && ad.cost && h && h.money < ad.cost) continue;
-      if (usersOf(state, o.id, sim.id) >= capacity(o)) continue;
-      if (sim.visitor && (ad.anim === 'sleep' || ad.anim === 'shower')) continue;
-      if (sim.stage === 'enfant' && (a === 'programmer' || a === 'ecrire-pc')) continue;
-      if (ad.minStage && !ad.minStage.includes(sim.stage)) continue;
-      const dist = Math.abs(o.x - sim.pos.x) + Math.abs(o.y - sim.pos.y) + Math.abs(o.l - sim.pos.l) * 6;
-      let score = (def.quality ?? 1) * 20 - dist;
-      if (ad.skill && sim.tastes.hobby.toLowerCase().startsWith(ad.skill.slice(0, 4))) score += 12;
-      if (a === 'cuisiner' && sim.needs.faim > 25) score += 4;
-      if (a === 'grignoter' && sim.needs.faim < 30) score -= 8;
-      score += traitScore(sim, a) + Math.random() * 6;
-      cands.push({ o, a, score });
-    }
-  }
-  cands.sort((x, y) => y.score - x.score);
-  // le meilleur objet réellement accessible
-  for (const c of cands.slice(0, 6)) {
-    const spots = ACTIONS[c.a].spot === 'on' ? objTiles(c.o) : useSpots(state, occ, c.o);
-    if (!spots.length) continue;
-    queueAction(state, sim.id, c.a, { kind: 'obj', id: c.o.id }, { auto: true });
-    return true;
-  }
-  return false;
-}
-
-function tryNeedAction(state: GameState, sim: Sim, action: string, occ: Occupancy) {
-  const o = state.objects.filter((x) => CATALOG_BY_ID[x.type]?.actions.includes(action) && objUsable(state, sim, x) && x.l === sim.pos.l && (sim.avoid?.[x.id] ?? 0) <= absMinute(state))
-    .sort((a, b) => Math.abs(a.x - sim.pos.x) + Math.abs(a.y - sim.pos.y) - (Math.abs(b.x - sim.pos.x) + Math.abs(b.y - sim.pos.y)))[0];
-  if (!o || !useSpots(state, occ, o).length) return false;
-  queueAction(state, sim.id, action, { kind: 'obj', id: o.id }, { auto: true });
-  return true;
-}
-
-/** préférences liées aux traits de caractère (version 3) */
-export function traitScore(sim: Sim, action: string): number {
-  const t = sim.traits ?? [];
-  let s = 0;
-  for (const tr of t) s += TRAIT_PREFS[tr]?.[action] ?? 0;
-  return s;
-}
-
-function wander(state: GameState, sim: Sim, occ: Occupancy) {
-  for (let i = 0; i < 8; i++) {
-    const x = Math.floor(sim.pos.x + (Math.random() * 8 - 4));
-    const y = Math.floor(sim.pos.y + (Math.random() * 8 - 4));
-    const p = { x, y, l: sim.pos.l };
-    if (!inLot(state, x, y) || !walkable(state, occ, p)) continue;
-    const h = householdOf(state, sim);
-    if (h?.zone && (x < h.zone.x0 - 1 || x > h.zone.x1 + 1 || y < h.zone.y0 || y > h.zone.y1 + 1)) continue;
-    queueAction(state, sim.id, '__aller', { kind: 'tile', ...p }, { auto: true });
-    return;
-  }
-}
-
-// ——————————————————————————————————— Animaux
-
-function updatePet(state: GameState, h: Household, p: Pet, m: number, occ: Occupancy) {
-  p.needs.faim = clamp(p.needs.faim - 0.05 * m, 0, 100);
-  p.needs.affection = clamp(p.needs.affection - 0.04 * m, 0, 100);
-  const now = absMinute(state);
-  if (p.path.length) {
-    let budget = 1.8 * m;
-    while (budget > 0 && p.path.length) {
-      const n = p.path[0];
-      if (n.l !== p.pos.l) {
-        p.pos = { x: n.x + 0.5, y: n.y + 0.5, l: n.l };
-        p.path.shift();
-        continue;
-      }
-      const dx = n.x + 0.5 - p.pos.x;
-      const dy = n.y + 0.5 - p.pos.y;
-      const d = Math.hypot(dx, dy);
-      if (dx - dy !== 0) p.dir = dx - dy > 0 ? 1 : -1;
-      if (d <= budget) {
-        p.pos.x = n.x + 0.5;
-        p.pos.y = n.y + 0.5;
-        p.path.shift();
-        budget -= d;
-      } else {
-        p.pos.x += (dx / d) * budget;
-        p.pos.y += (dy / d) * budget;
-        budget = 0;
-      }
-    }
-    return;
-  }
-  if (now < p.wanderAt) return;
-  p.wanderAt = now + 20 + Math.floor(Math.random() * 40);
-  // suivre un membre de la famille ou errer
-  const owners = state.sims.filter((s) => s.householdId === h.id && !s.away && s.pos.l === p.pos.l);
-  let target: Pt | null = null;
-  if (owners.length && Math.random() < 0.5) {
-    const o = pick(owners);
-    target = { x: Math.floor(o.pos.x) + (Math.random() < 0.5 ? 1 : -1), y: Math.floor(o.pos.y), l: o.pos.l };
-  } else {
-    target = { x: Math.floor(p.pos.x + Math.random() * 8 - 4), y: Math.floor(p.pos.y + Math.random() * 8 - 4), l: p.pos.l };
-  }
-  if (!inLot(state, target.x, target.y) || !walkable(state, occ, target)) return;
-  const path = findPath(state, occ, { x: Math.floor(p.pos.x), y: Math.floor(p.pos.y), l: p.pos.l }, [target]);
-  if (path) p.path = path.slice(0, 12);
-}
-
-export function adoptPet(state: GameState, hid: string, species: Pet['species'], name: string, color: string, price: number): string | null {
-  const h = state.households.find((x) => x.id === hid);
-  if (!h) return 'Foyer inconnu';
-  if (h.money < price) return 'Pas assez d’argent';
-  if (h.pets.length >= 4) return 'Vous avez déjà 4 animaux';
-  h.money -= price;
-  const ex = exitPoint(state);
-  const lvl = householdLevel(state, h);
-  const zone = h.zone;
-  const pos = zone ? { x: zone.x0 + 3.5, y: zone.y1 - 0.5, l: lvl } : { x: ex.x + 0.5, y: ex.y - 0.5, l: 0 };
-  h.pets.push({ id: uid(state, 'p'), householdId: h.id, name: name || pick(PET_NAMES), species, color, pos, path: [], dir: 1, needs: { faim: 80, affection: 60 }, wanderAt: 0 });
-  log(state, `🐾 Bienvenue à ${name} !`, 'social');
-  return null;
-}
-
-// ——————————————————————————————————— Emploi, magasin, voisins
-
-export function takeJob(state: GameState, simId: string, careerId: string): string | null {
-  const sim = simById(state, simId);
-  const c = CAREERS_BY_ID[careerId];
-  if (!sim || !c) return 'Introuvable';
-  if (!c.minStage.includes(sim.stage as 'ado')) return 'Âge requis non atteint';
-  sim.job = { careerId, level: 0, performance: 50, daysWorked: 0, lastPaidDay: -1 };
-  const h = householdOf(state, sim);
-  if (h) sendMail(state, h.id, c.name, `Bienvenue chez nous, ${sim.firstName} !`, `Vous commencez comme ${c.levels[0].title}. Horaires : ${c.start}h → ${c.start + c.hours}h, ${c.days.map((d) => ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'][d]).join(', ')}. Salaire : ${c.levels[0].salary} § par jour. Le covoiturage passe 45 min avant.`);
-  log(state, `💼 ${sim.firstName} est embauché(e) : ${c.levels[0].title} !`, 'travail');
-  addMoodlet(state, sim, 'embauche', 'Nouveau travail !', 10, 720);
-  lifeEvent(state, sim, { kind: 'job' });
-  return null;
-}
-
-export function quitJob(state: GameState, simId: string) {
-  const sim = simById(state, simId);
-  if (sim?.job) {
-    log(state, `${sim.firstName} démissionne.`, 'travail');
-    sim.job = undefined;
-  }
-}
-
-export function buyGroceries(state: GameState, hid: string, cart: Record<string, number>, delivery: boolean): string | null {
-  const h = state.households.find((x) => x.id === hid);
-  if (!h) return 'Foyer inconnu';
-  let total = delivery ? 15 : 0;
-  for (const [id, n] of Object.entries(cart)) total += (PRODUCTS_BY_ID[id]?.price ?? 0) * n;
-  if (total > h.money) return 'Pas assez d’argent';
-  h.money -= total;
-  for (const [id, n] of Object.entries(cart)) {
-    const p = PRODUCTS_BY_ID[id];
-    if (!p || n <= 0) continue;
-    h.pantry[id] = (h.pantry[id] ?? 0) + p.portions * n;
-  }
-  log(state, `🛒 Courses : −${total} §`, 'argent');
-  return null;
-}
-
-/** consommer un produit de loisir (jeu de cartes, magazine…) */
-export function useLeisure(state: GameState, simId: string, productId: string) {
-  const sim = simById(state, simId);
-  if (!sim) return;
-  const h = householdOf(state, sim);
-  if (!h || !h.pantry[productId]) return;
-  h.pantry[productId] -= 1;
-  if (h.pantry[productId] <= 0) delete h.pantry[productId];
-  sim.needs.distraction = Math.min(100, sim.needs.distraction + 35);
-  bubble(state, sim, PRODUCTS_BY_ID[productId]?.icon ?? '🎲', 30);
-  sim.react = { anim: productId === 'ballon' ? 'play' : 'read', until: absMinute(state) + 30 };
-}
-
-export function inviteNeighbor(state: GameState, neighborId: string): string | null {
-  const n = state.neighbors.find((x) => x.id === neighborId);
-  if (!n) return 'Voisin introuvable';
-  if (state.sims.some((s) => s.id === n.id)) return `${n.firstName} est déjà là`;
-  if (state.sims.filter((s) => s.visitor).length >= 3) return 'Trop d’invités en même temps';
-  const minute = state.time.minute;
-  if (minute < 8 * 60 || minute > 22 * 60) return 'Il est trop tard (ou trop tôt) pour une visite';
-  const ex = exitPoint(state);
-  const s: Sim = {
-    id: n.id,
-    householdId: 'visiteurs',
-    firstName: n.firstName,
-    lastName: n.lastName,
-    gender: n.gender,
-    age: n.age,
-    stage: n.stage,
-    appearance: n.appearance,
-    tastes: n.tastes,
-    needs: { faim: 70, soif: 70, energie: 80, hygiene: 80, distraction: 50, social: 40 },
-    skills: { cuisine: 2, bricolage: 2, peinture: 1, musique: 1, ecriture: 1, informatique: 1, charisme: 3, sport: 2, sculpture: 0, jonglage: 0, jardinage: 1 },
-    kindness: n.kindness,
-    pos: { x: ex.x + 0.5, y: ex.y + 0.5, l: 0 },
-    dir: -1,
-    path: [],
-    queue: [],
-    moodlets: [],
-    careToday: 0,
-    careSamples: 0,
-    visitor: { neighborId: n.id, leaveAt: absMinute(state) + 180 },
-  };
-  state.sims.push(s);
-  log(state, `🚪 ${n.firstName} ${n.lastName} arrive pour une visite !`, 'social');
-  for (const hs of state.sims.filter((x) => x.householdId === state.activeHousehold)) lifeEvent(state, hs, { kind: 'guest' });
-  emit(state, { type: 'sound', id: 'door' });
-  return null;
-}
-
-export function needsSummary(sim: Sim) {
-  return Object.entries(sim.needs).map(([k, v]) => ({ k, v }));
-}

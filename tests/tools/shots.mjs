@@ -170,6 +170,39 @@ if (scenario === 'jour') {
   console.log(await p.evaluate(() => JSON.stringify(window.__game.state.sims.map((s) => [s.firstName, Math.round(s.needs.faim), Math.round(s.needs.energie), s.queue.map((q) => q.def)]))));
   console.log(await p.evaluate(() => window.__game.state.log.slice(-8).map((l) => l.text).join(' | ')));
 }
+if (scenario === 'v6') {
+  // maison en L avec toit, escalier droit, passants, puis sorties visibles
+  await p.evaluate(() => {
+    const g = window.__game; const st = g.state; const hid = st.households[0].id; st.households[0].money = 900000;
+    const S = window.__shared;
+    S.buildRoom(st, hid, 2, 2, 10, 6, 0, 'parquet', '#f4e3c3');
+    S.buildRoom(st, hid, 2, 6, 6, 11, 0, 'parquet', '#f4e3c3');
+    S.floorRect(st, hid, 2, 2, 9, 5, 1, 'parquet');
+    const r = S.placeObject(st, hid, 'escalier-droit', 8, 3, 0, 0);
+    console.log('stair', r.ok, r.error);
+    S.placeObject(st, hid, 'escalier-droit', 3, 7, 0, 1);
+    g.world.roofs = true; g.world.structureDirty = true; g.world.fitLot(st);
+    st.time.minute = 10 * 60;
+    for (let i = 0; i < 2; i++) { g.passerbyClock = 99; }
+  });
+  await p.waitForTimeout(1200);
+  await shot('60-toit-L');
+  await p.evaluate(() => { const g = window.__game; g.world.roofs = false; g.world.structureDirty = true; g.setSpeed(1); });
+  await p.waitForTimeout(400);
+  await shot('61-escaliers');
+  await p.evaluate(() => { const g = window.__game; g.passerbyClock = 99; const orig = Math.random; Math.random = () => 0.05; g.updatePassersby(0.1, 1); Math.random = orig; g.passersby.forEach((x, i) => { x.pos.x = 4 + i * 3; }); g.world.centerOn(5, g.state.lot.h + 1, 0, 1.1); });
+  await p.waitForTimeout(800);
+  await shot('62-passant');
+  for (const place of ['cafe', 'parc', 'gym']) {
+    await p.evaluate((pl) => { const g = window.__game; g.state.time.minute = 11 * 60; g.goToTown(pl, g.members().filter((m) => !m.away).map((m) => m.id)); g.setSpeed(3); }, place);
+    await p.waitForTimeout(6000);
+    await shot('63-' + place);
+    await p.click('[data-testid=leave-town]');
+    await p.waitForTimeout(800);
+  }
+  await shot('64-retour');
+  console.log(await p.evaluate(() => window.__game.state.log.slice(-6).map((l) => l.text).join(' | ')));
+}
 } catch (e) { console.log('ÉCHEC', e.message); await shot('zz-fail'); }
 console.log(errs.join('\n') || 'aucune erreur console');
 await b.close();

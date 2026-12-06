@@ -54,7 +54,9 @@ async function req<T>(method: string, path: string, body?: unknown, keepalive = 
   return data as T;
 }
 
-export interface SaveInfo { id: number; lotId: string; familyName: string; money: number; day: number; members: number; updatedAt: string }
+export interface SaveInfo { id: number; lotId: string; familyName: string; money: number; day: number; members: number; updatedAt: string; shared?: boolean; likes?: number }
+export interface PublicSave { id: number; lotId: string; familyName: string; day: number; members: number; likes: number; pseudo: string; updatedAt: string; liked?: boolean }
+export interface WeekInfo { week: number; ends: number; challenges: { id: string; icon: string; label: string; winners: number; mine: boolean }[]; top: { pseudo: string; n: number }[] }
 
 export const api = {
   register: (pseudo: string, pin: string) => req<{ token: string; pseudo: string }>('POST', '/api/auth/register', { pseudo, pin }),
@@ -66,4 +68,11 @@ export const api = {
   loadSave: (id: number) => req<{ id: number; revision: number; state: GameState }>('GET', `/api/saves/${id}`),
   putSave: (id: number, state: GameState, revision?: number, keepalive = false) => req<{ revision: number }>('PUT', `/api/saves/${id}`, { state, revision }, keepalive),
   deleteSave: (id: number) => req('DELETE', `/api/saves/${id}`),
+  share: (id: number, shared: boolean) => req<{ shared: boolean }>('PUT', `/api/saves/${id}/share`, { shared }),
+  gallery: (sort: 'recent' | 'likes' = 'recent') => req<PublicSave[]>('GET', `/api/gallery?sort=${sort}`),
+  player: (pseudo: string) => req<{ pseudo: string; saves: PublicSave[] }>('GET', `/api/players/${encodeURIComponent(pseudo)}`),
+  visit: (id: number) => req<PublicSave & { state: GameState }>('GET', `/api/gallery/${id}`),
+  like: (id: number) => req<{ likes: number; liked: boolean }>('POST', `/api/gallery/${id}/like`, {}),
+  challenges: () => req<WeekInfo>('GET', '/api/challenges'),
+  relocate: (id: number, lotId: string) => req<{ id: number; revision: number; state: GameState }>('POST', `/api/saves/${id}/relocate`, { lotId }),
 };

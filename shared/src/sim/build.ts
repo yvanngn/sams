@@ -1,6 +1,6 @@
 import type { GameState, WallKind, PlacedObject, Household } from '../types';
 import { CATALOG_BY_ID, FLOORS_BY_ID, WALL_PRICES, tierForEarned } from '../data/catalog';
-import { getFloor, findFloor, inLot, objTiles, MIN_LEVEL, MAX_LEVEL, markDirty } from './grid';
+import { getFloor, findFloor, inLot, objTiles, MIN_LEVEL, MAX_LEVEL, markDirty, isStair, stairTile } from './grid';
 import { canPlaceAt, addObject, householdLevel } from './create';
 import { log, uid } from './util';
 import { lifeEvent } from './life2';
@@ -174,7 +174,7 @@ export function placeObject(state: GameState, hid: string, type: string, x: numb
   const fake = { id: '_', type, x, y, l, rot } as PlacedObject;
   for (const t of objTiles(fake)) if (!inZone(state, h, t.x, t.y, t.l)) return { ok: false, error: 'Hors de votre terrain' };
   if (def.indoor && l === 0 && objTiles(fake).some((t) => state.floors.find((f) => f.level === 0)?.tiles[t.y * state.lot.w + t.x] == null)) return { ok: false, error: 'À installer à l’intérieur (sur un sol)' };
-  if (type === 'escalier') {
+  if (isStair(type)) {
     if (l >= MAX_LEVEL) return { ok: false, error: 'Pas de niveau au-dessus' };
   }
   if (def.vehicle && objTiles(fake).some((t) => t.l !== 0 || state.floors.find((f) => f.level === 0)?.tiles[t.y * state.lot.w + t.x] == null)) return { ok: false, error: 'Les véhicules se garent sur un sol : construisez un garage ou une allée (pavés, béton)' };
@@ -183,10 +183,11 @@ export function placeObject(state: GameState, hid: string, type: string, x: numb
   if (!p.ok) return p;
   const obj = addObject(state, type, x, y, l, rot, hid, color ?? def.color);
   for (const s of state.sims.filter((x) => x.householdId === hid)) lifeEvent(state, s, { kind: 'buy', target: def.cat });
-  if (type === 'escalier') {
+  if (isStair(type)) {
     // le palier du haut reçoit un sol automatiquement
     const up = getFloor(state, l + 1);
-    const i = y * state.lot.w + x;
+    const top = stairTile(obj);
+    const i = top.y * state.lot.w + top.x;
     if (up.tiles[i] === null) up.tiles[i] = 'parquet';
   }
   return { ...p, obj };

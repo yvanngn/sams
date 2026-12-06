@@ -69,6 +69,9 @@ export interface SimJob {
 
 export interface Sim {
   id: string;
+  /** parents (arbre généalogique, version 5) */
+  parents?: string[];
+  adopted?: boolean;
   householdId: string;
   firstName: string;
   lastName: string;
@@ -91,7 +94,7 @@ export interface Sim {
   path: Pt[];
   queue: ActionRun[];
   /** absent du terrain (travail, courses…) */
-  away?: { reason: 'travail' | 'courses' | 'ecole' | 'balade' | 'sortie'; until: number; place?: string };
+  away?: { reason: 'travail' | 'courses' | 'ecole' | 'balade' | 'sortie'; until: number; place?: string; live?: boolean };
   /** réaction en cours à une interaction (anim jouée par la cible) */
   react?: { anim: string; until: number; withId?: string };
   /** bulle de pensée/parole affichée au-dessus de la tête */
@@ -234,6 +237,12 @@ export interface GameState {
   log: LogEntry[];
   seq: number;
   stats: { playMinutes: number };
+  /** marqué par le serveur si la progression est incohérente (exclu des classements) */
+  unranked?: boolean;
+  /** terrain public temporaire (version 6) */
+  town?: { place: string; money?: number; earned?: number };
+  /** défis de la semaine (version 5) */
+  challenges?: { week: number; base: Record<string, number>; claimed: string[] };
   /** version 4 : saison, météo et réglages de la partie */
   env?: { season: number; weather: Weather; temp: number };
   settings?: { aging: boolean; yearDays: number; roofs?: boolean; mode?: 'libre' | 'activite' };

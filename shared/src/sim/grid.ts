@@ -50,6 +50,18 @@ export function objTiles(o: PlacedObject): Pt[] {
   return out;
 }
 
+export const isStair = (type: string) => type === 'escalier' || type === 'escalier-droit';
+
+/** case de l'escalier qui mène au niveau supérieur (escalier droit : la case haute selon l'orientation) */
+export function stairTile(o: { type: string; x: number; y: number; l: number; rot: number }): Pt {
+  if (o.type !== 'escalier-droit') return { x: o.x, y: o.y, l: o.l };
+  switch (o.rot % 4) {
+    case 0: return { x: o.x, y: o.y + 1, l: o.l };
+    case 3: return { x: o.x + 1, y: o.y, l: o.l };
+    default: return { x: o.x, y: o.y, l: o.l };
+  }
+}
+
 export interface Occupancy {
   /** clé "x,y,l" → id d'objet bloquant */
   block: Map<string, string>;
@@ -77,8 +89,8 @@ export function buildOccupancy(state: GameState): Occupancy {
   const stairs = new Set<string>();
   for (const o of state.objects) {
     const def = CATALOG_BY_ID[o.type];
-    if (o.type === 'escalier') {
-      stairs.add(key(o.x, o.y, o.l));
+    if (isStair(o.type)) {
+      for (const t of objTiles(o)) stairs.add(key(t.x, t.y, t.l));
       continue;
     }
     if (def?.walkable) continue;
@@ -153,8 +165,9 @@ export function nav(state: GameState): Nav {
       }
   }
   for (const o of state.objects) {
-    if (o.type === 'escalier') {
-      const i = (o.l - MIN_LEVEL) * W * H + o.y * W + o.x;
+    if (isStair(o.type)) {
+      const st = stairTile(o);
+      const i = (o.l - MIN_LEVEL) * W * H + st.y * W + st.x;
       nv.stair[i] = 1;
       if (o.l + 1 <= MAX_LEVEL) nv.walk[i + W * H] = 1; // palier du haut
       continue;

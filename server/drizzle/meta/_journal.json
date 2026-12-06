@@ -15,6 +15,13 @@
       "when": 1796556376565,
       "tag": "0001_securite_pin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796561402517,
+      "tag": "0002_v5_v6_social",
+      "breakpoints": true
     }
   ]
 }

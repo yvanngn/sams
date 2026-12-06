@@ -5,6 +5,7 @@ import 'pixi.js/unsafe-eval';
 import {
   CATALOG_BY_ID, FLOORS_BY_ID, objSize, findFloor, ACTIONS, absMinute, moodOf,
   type GameState, type Sim, type Pet, type Floor,
+  isStair,
 } from '@sams/shared';
 import { iso, TW, TH, UNIT, LEVEL_H, WALL_H_LOW, WALL_H_HIGH, objectShapes, boxShapes, season, type Shape } from './shapes';
 import { avatarSVG, petSVG, shade, type Pose } from '../ui/avatar';
@@ -396,7 +397,7 @@ export class World {
     }
   }
 
-  /** toits automatiques au-dessus des pièces les plus hautes */
+    /** toits automatiques au-dessus des pièces les plus hautes */
   private drawRoofs(state: GameState) {
     const g = this.roofG;
     g.clear();
@@ -409,15 +410,15 @@ export class World {
       const seen = new Uint8Array(w * h);
       for (let i = 0; i < w * h; i++) {
         if (seen[i] || !top(i)) continue;
-        // composante connexe → rectangle englobant
-        let x0 = w, y0 = h, x1 = 0, y1 = 0;
+        // composante connexe → découpée en rectangles (maisons en L, en T…) : un toit à deux pans par rectangle
+        const comp = new Set<number>();
         const stack = [i];
         seen[i] = 1;
         while (stack.length) {
           const j = stack.pop()!;
+          comp.add(j);
           const x = j % w;
           const y = Math.floor(j / w);
-          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
           for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const nx = x + dx, ny = y + dy;
             if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
@@ -425,25 +426,31 @@ export class World {
             if (!seen[k] && top(k)) { seen[k] = 1; stack.push(k); }
           }
         }
-        const base = f.level * 3 + 3;
-        const ov = 0.2;
-        const ax = x0 - ov, bx = x1 + 1 + ov, ay = y0 - ov, by = y1 + 1 + ov;
-        const along = bx - ax >= by - ay;
-        const peak = base + Math.min(bx - ax, by - ay) * 0.45;
-        const col = '#b5523b';
-        const P = (x: number, y: number, z: number) => { const p = iso(x, y, z); return [p.x, p.y]; };
-        if (along) {
-          const my = (ay + by) / 2;
-          g.poly([...P(ax, ay, base), ...P(bx, ay, base), ...P(bx - (by - ay) / 2, my, peak), ...P(ax + (by - ay) / 2, my, peak)]).fill(shade(col, 0.12)).stroke({ color: shade(col, -0.4), width: 1 });
-          g.poly([...P(bx, ay, base), ...P(bx, by, base), ...P(bx - (by - ay) / 2, my, peak)]).fill(shade(col, -0.22)).stroke({ color: shade(col, -0.4), width: 1 });
-          g.poly([...P(ax, by, base), ...P(bx, by, base), ...P(bx - (by - ay) / 2, my, peak), ...P(ax + (by - ay) / 2, my, peak)]).fill(col).stroke({ color: shade(col, -0.4), width: 1 });
-        } else {
-          const mx = (ax + bx) / 2;
-          g.poly([...P(ax, ay, base), ...P(ax, by, base), ...P(mx, by - (bx - ax) / 2, peak), ...P(mx, ay + (bx - ax) / 2, peak)]).fill(shade(col, 0.05)).stroke({ color: shade(col, -0.4), width: 1 });
-          g.poly([...P(ax, by, base), ...P(bx, by, base), ...P(mx, by - (bx - ax) / 2, peak)]).fill(col).stroke({ color: shade(col, -0.4), width: 1 });
-          g.poly([...P(bx, ay, base), ...P(bx, by, base), ...P(mx, by - (bx - ax) / 2, peak), ...P(mx, ay + (bx - ax) / 2, peak)]).fill(shade(col, -0.22)).stroke({ color: shade(col, -0.4), width: 1 });
-        }
+        const rects = roofRects(comp, w);
+        // du fond vers l'avant pour que les pans se recouvrent correctement
+        rects.sort((p, q) => p.x0 + p.y0 + p.x1 + p.y1 - (q.x0 + q.y0 + q.x1 + q.y1));
+        for (const r of rects) this.gable(g, r.x0, r.y0, r.x1, r.y1, f.level * 3 + 3);
       }
+    }
+  }
+
+  private gable(g: Graphics, x0: number, y0: number, x1: number, y1: number, base: number) {
+    const ov = 0.2;
+    const ax = x0 - ov, bx = x1 + 1 + ov, ay = y0 - ov, by = y1 + 1 + ov;
+    const along = bx - ax >= by - ay;
+    const peak = base + Math.min(bx - ax, by - ay) * 0.45;
+    const col = '#b5523b';
+    const P = (x: number, y: number, z: number) => { const p = iso(x, y, z); return [p.x, p.y]; };
+    if (along) {
+      const my = (ay + by) / 2;
+      g.poly([...P(ax, ay, base), ...P(bx, ay, base), ...P(bx - (by - ay) / 2, my, peak), ...P(ax + (by - ay) / 2, my, peak)]).fill(shade(col, 0.12)).stroke({ color: shade(col, -0.4), width: 1 });
+      g.poly([...P(bx, ay, base), ...P(bx, by, base), ...P(bx - (by - ay) / 2, my, peak)]).fill(shade(col, -0.22)).stroke({ color: shade(col, -0.4), width: 1 });
+      g.poly([...P(ax, by, base), ...P(bx, by, base), ...P(bx - (by - ay) / 2, my, peak), ...P(ax + (by - ay) / 2, my, peak)]).fill(col).stroke({ color: shade(col, -0.4), width: 1 });
+    } else {
+      const mx = (ax + bx) / 2;
+      g.poly([...P(ax, ay, base), ...P(ax, by, base), ...P(mx, by - (bx - ax) / 2, peak), ...P(mx, ay + (bx - ax) / 2, peak)]).fill(shade(col, 0.05)).stroke({ color: shade(col, -0.4), width: 1 });
+      g.poly([...P(ax, by, base), ...P(bx, by, base), ...P(mx, by - (bx - ax) / 2, peak)]).fill(col).stroke({ color: shade(col, -0.4), width: 1 });
+      g.poly([...P(bx, ay, base), ...P(bx, by, base), ...P(mx, by - (bx - ax) / 2, peak), ...P(mx, ay + (bx - ax) / 2, peak)]).fill(shade(col, -0.22)).stroke({ color: shade(col, -0.4), width: 1 });
     }
   }
 
@@ -461,7 +468,7 @@ export class World {
       paint(g, objectShapes(o.type, o.rot, o.color, this.time));
       const { w, d } = objSize(o);
       g.zIndex = o.l * 100000 + Math.round((o.x + w / 2 + o.y + d / 2) * 100) - (CATALOG_BY_ID[o.type]?.walkable ? 5000 : 0);
-      if (o.type === 'escalier') g.zIndex = o.l * 100000 + Math.round((o.x + o.y + 1) * 100);
+      if (isStair(o.type)) g.zIndex = o.l * 100000 + Math.round((o.x + o.y + 1) * 100);
       this.entities.addChild(g);
       this.objViews.set(o.id, g);
       const fx = CATALOG_BY_ID[o.type]?.fx ?? [];
@@ -567,10 +574,10 @@ export class World {
     return { pose: 'stand', anim: 'idle', on: false };
   }
 
-  updateActors(state: GameState) {
+  updateActors(state: GameState, extras: Sim[] = []) {
     const seen = new Set<string>();
     const now = absMinute(state);
-    for (const sim of state.sims) {
+    for (const sim of extras.length ? [...state.sims, ...extras] : state.sims) {
       if (sim.away) continue;
       const visible = this.viewLevel < 0 ? sim.pos.l === this.viewLevel : sim.pos.l >= 0 && sim.pos.l <= this.viewLevel;
       seen.add(sim.id);
@@ -803,7 +810,7 @@ export class World {
     return best;
   }
 
-  frame(state: GameState, dtReal: number) {
+  frame(state: GameState, dtReal: number, extras: Sim[] = []) {
     this.time += dtReal;
     this.applySeason(state);
     if (this.structureDirty) this.rebuild(state);
@@ -815,7 +822,7 @@ export class World {
       g.clear();
       paint(g, objectShapes(o.type, o.rot, o.color, this.time));
     }
-    this.updateActors(state);
+    this.updateActors(state, extras);
     this.updateLighting(state);
     this.drawClouds(state);
     this.drawWeather(state);
@@ -861,10 +868,10 @@ export class World {
     }
   }
 
-  simAt(state: GameState, sx: number, sy: number): Sim | undefined {
+  simAt(state: GameState, sx: number, sy: number, extras: Sim[] = []): Sim | undefined {
     let best: Sim | undefined;
     let bestZ = -Infinity;
-    for (const s of state.sims) {
+    for (const s of [...state.sims, ...extras]) {
       if (s.away) continue;
       const v = this.sims.get(s.id);
       if (!v || !v.c.visible) continue;
@@ -892,3 +899,30 @@ export class World {
 }
 
 export { UNIT };
+
+/** découpe une forme (cases) en grands rectangles : ligne par ligne, on étend vers le bas tant que c'est plein */
+export function roofRects(comp: Set<number>, w: number) {
+  const left = new Set(comp);
+  const out: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  const sorted = [...comp].sort((a, b) => a - b);
+  for (const start of sorted) {
+    if (!left.has(start)) continue;
+    const x0 = start % w;
+    const y0 = Math.floor(start / w);
+    let x1 = x0;
+    while (x1 + 1 < w && left.has(y0 * w + x1 + 1)) x1++;
+    let y1 = y0;
+    const rowFull = (y: number) => { for (let x = x0; x <= x1; x++) if (!left.has(y * w + x)) return false; return true; };
+    while (rowFull(y1 + 1)) y1++;
+    // option verticale : si la colonne est plus haute que la ligne n'est large, préférer un rectangle vertical
+    let vy1 = y0;
+    while (left.has((vy1 + 1) * w + x0)) vy1++;
+    let vx1 = x0;
+    const colFull = (x: number) => { if (x >= w) return false; for (let y = y0; y <= vy1; y++) if (!left.has(y * w + x)) return false; return true; };
+    while (colFull(vx1 + 1)) vx1++;
+    const r = (vy1 - y0 + 1) * (vx1 - x0 + 1) > (y1 - y0 + 1) * (x1 - x0 + 1) ? { x0, y0, x1: vx1, y1: vy1 } : { x0, y0, x1, y1 };
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) left.delete(y * w + x);
+    out.push(r);
+  }
+  return out;
+}

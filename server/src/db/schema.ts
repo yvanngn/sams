@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, text, timestamp, integer, jsonb, uniqueIndex, index } from 'drizzle-orm/pg-core';
+import { pgTable, serial, varchar, text, timestamp, integer, jsonb, uniqueIndex, index, boolean, primaryKey } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const profiles = pgTable(
@@ -40,6 +40,30 @@ export const saves = pgTable(
     state: jsonb('state').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /** visible dans la galerie et par les amis (version 5) */
+    shared: boolean('shared').notNull().default(false),
+    likes: integer('likes').notNull().default(0),
+    unranked: boolean('unranked').notNull().default(false),
   },
-  (t) => [uniqueIndex('saves_profile_lot_idx').on(t.profileId, t.lotId)],
+  (t) => [uniqueIndex('saves_profile_lot_idx').on(t.profileId, t.lotId), index('saves_shared_idx').on(t.shared, t.updatedAt)],
+);
+
+export const likes = pgTable(
+  'likes',
+  {
+    profileId: integer('profile_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+    saveId: integer('save_id').notNull().references(() => saves.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.saveId] })],
+);
+
+export const challengeWins = pgTable(
+  'challenge_wins',
+  {
+    profileId: integer('profile_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+    week: integer('week').notNull(),
+    challengeId: varchar('challenge_id', { length: 32 }).notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.week, t.challengeId] }), index('challenge_week_idx').on(t.week)],
 );

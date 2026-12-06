@@ -12,3 +12,6 @@ export * from './sim/save';
 export * from './sim/life2';
 export * from './data/traits';
 export * from './sim/sanitize';
+export * from './sim/integrity';
+export * from './sim/social';
+export * from './sim/town';

@@ -165,6 +165,7 @@ export const CATALOG: ObjDef[] = [
 
   // ——— Construction
   { id: 'escalier', name: 'Escalier', cat: 'construction', price: 400, tier: 0, w: 1, d: 1, actions: [], walkable: true, look: [b(0, 0, 1, 0.25, 0, 0.5, '$'), b(0, 0.25, 1, 0.25, 0, 1, '$'), b(0, 0.5, 1, 0.25, 0, 1.5, '$'), b(0, 0.75, 1, 0.25, 0, 2, '$')], color: WOOD, colors: [WOOD, WHITE, DARK, '#9e9e9e'], desc: 'Relie un niveau au niveau supérieur (sous-sol, étages, grenier).' },
+  { id: 'escalier-droit', name: 'Escalier droit', cat: 'construction', price: 600, tier: 0, w: 1, d: 2, actions: [], walkable: true, look: [b(0, 0.00, 1, 0.25, 0, 0.36, '$'), b(0, 0.25, 1, 0.25, 0, 0.72, '$'), b(0, 0.50, 1, 0.25, 0, 1.08, '$'), b(0, 0.75, 1, 0.25, 0, 1.44, '$'), b(0, 1.00, 1, 0.25, 0, 1.80, '$'), b(0, 1.25, 1, 0.25, 0, 2.16, '$'), b(0, 1.50, 1, 0.25, 0, 2.52, '$'), b(0, 1.75, 1, 0.25, 0, 2.88, '$')], color: '#b07a4a', colors: ['#b07a4a', '#7c5230', '#f4f4f0', '#2f3640'], desc: 'Un escalier classique sur deux cases : on monte en marchant tout droit.' },
 ];
 
 CATALOG.push(...EXTRA_CATALOG);
@@ -177,6 +178,8 @@ for (const o of CATALOG) {
 }
 const esc = CATALOG.find((o) => o.id === 'escalier');
 if (esc) esc.price = 1500;
+const escD = CATALOG.find((o) => o.id === 'escalier-droit');
+if (escD) escD.price = 1800;
 const scoot = CATALOG.find((o) => o.id === 'scooter');
 if (scoot) Object.assign(scoot, { price: 2500, tier: 1, fixedPrice: true, vehicle: true });
 const fam = CATALOG.find((o) => o.id === 'voiture-familiale');

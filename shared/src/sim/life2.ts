@@ -230,6 +230,7 @@ export function bornBaby(state: GameState, h: Household, parents: Sim[]): Sim | 
   const near = p[0]?.pos ?? exitPoint(state);
   const pos = crib ? { x: crib.x, y: crib.y, l: crib.l } : { x: Math.floor(near.x), y: Math.floor(near.y), l: near.l };
   const baby = makeSim(state, d, h.id, pos);
+  if (p.length) baby.parents = p.map((x) => x.id);
   baby.needs = { faim: 80, soif: 100, energie: 80, hygiene: 90, distraction: 80, social: 70 };
   state.sims.push(baby);
   h.simIds.push(baby.id);
@@ -256,6 +257,8 @@ export function adoptChild(state: GameState, hid: string, age: number): string |
   if (!baby) return 'Impossible';
   baby.age = age;
   baby.stage = stageForAge(age);
+  baby.parents = parents.map((x) => x.id);
+  baby.adopted = true;
   if (baby.stage !== 'bebe') baby.school = { grade: 50, homework: false };
   for (const p of parents) {
     const r = getRel(state, p.id, baby.id);
@@ -742,7 +745,7 @@ export function resolveWorkEvent(state: GameState, simId: string, idx: number): 
   w.money += ok ? o.money ?? 0 : 0;
   w.mood += (o.mood ?? 0) * (ok ? 1 : 0) + (ok ? 0 : -3);
   if (o.energie) sim.needs.energie = clamp(sim.needs.energie + o.energie, 0, 100);
-  if (o.skill) sim.skills[c.skill] = Math.min(10, sim.skills[c.skill] + o.skill);
+  if (o.skill && ok) sim.skills[c.skill] = Math.min(10, sim.skills[c.skill] + o.skill * 0.5);
   w.event = undefined;
   w.next = absMinute(state) + 100 + Math.floor(Math.random() * 60);
   emit(state, { type: 'sound', id: ok ? 'levelup' : 'sad' });
@@ -755,5 +758,6 @@ export function workDayResult(state: GameState, sim: Sim): { perf: number; money
   sim.work = undefined;
   if (gameMode(state) !== 'activite') return { perf: 0, money: 0, mood: 0, bonus: 1 };
   const missed = w?.event ? -2 : 0;
-  return { perf: (w?.perf ?? 0) + missed, money: w?.money ?? 0, mood: w?.mood ?? 0, bonus: 1.1 };
+  // « un tout petit plus » : primes et performance plafonnées par jour (équilibrage V4.5)
+  return { perf: clamp((w?.perf ?? 0) * 0.5 + missed, -6, 3), money: Math.min(60, w?.money ?? 0), mood: w?.mood ?? 0, bonus: 1.05 };
 }

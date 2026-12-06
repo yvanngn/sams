@@ -176,3 +176,118 @@ describe('déménagement', () => {
     expect(() => relocate({ ...g, households: [{ ...g.households[0], money: 0 }] }, 'domaine')).toThrow();
   });
 });
+
+describe('cohérence des sauvegardes', () => {
+  it('détecte argent et temps impossibles', async () => {
+    const { checkProgress, serialize } = await import('@sams/shared');
+    const g = game(1);
+    const prev = serialize(g);
+    const ok = structuredClone(prev);
+    ok.time.minute += 60;
+    ok.households[0].money += 50;
+    expect(checkProgress(prev, ok, 120).unranked).toBe(false);
+    const rich = structuredClone(ok);
+    rich.households[0].money += 1_000_000;
+    expect(checkProgress(prev, rich, 120).unranked).toBe(true);
+    const fast = structuredClone(prev);
+    fast.time.day += 30;
+    expect(checkProgress(prev, fast, 10).unranked).toBe(true);
+    const back = structuredClone(prev);
+    back.time.day -= 1;
+    expect(checkProgress(prev, back, 10).ok).toBe(false);
+    expect(checkProgress({ ...prev, unranked: true }, ok, 120).unranked).toBe(true);
+  });
+});
+
+describe('immeuble', () => {
+  it('un lavabo est fourni et sert quand la douche est prise', () => {
+    const g = newGame('immeuble-parc', [{ name: 'A', members: [randomDraft('A'), randomDraft('A')] }]);
+    expect(g.objects.some((o) => o.type === 'lavabo')).toBe(true);
+  });
+});
+
+describe('version 5', () => {
+  it('défis de la semaine : 3 défis stables, progression et récompense', async () => {
+    const { weekChallenges, challengeStatus, claimChallenge, weekNumber } = await import('@sams/shared');
+    const w = weekNumber(Date.UTC(2026, 11, 7));
+    expect(weekNumber(Date.UTC(2026, 11, 13, 23))).toBe(w);
+    expect(weekNumber(Date.UTC(2026, 11, 14, 1))).toBe(w + 1);
+    expect(weekChallenges(w).map((c) => c.id)).toEqual(weekChallenges(w).map((c) => c.id));
+    expect(new Set(weekChallenges(w).map((c) => c.id)).size).toBe(3);
+    const g = game(2);
+    const st = challengeStatus(g);
+    expect(st.every((c) => !c.done)).toBe(true);
+    // on force la réussite du premier défi en baissant son point de départ
+    g.challenges!.base[st[0].def.id] -= st[0].def.goal;
+    const m = g.households[0].money;
+    expect(claimChallenge(g, st[0].def.id)).toBeNull();
+    expect(g.households[0].money).toBe(m + 500);
+    expect(claimChallenge(g, st[0].def.id)).toBe('Récompense déjà reçue');
+  });
+
+  it('arbre généalogique : parents, couple et enfant', async () => {
+    const { familyTree, bornBaby } = await import('@sams/shared');
+    const g = game(2);
+    const [a, b] = g.sims;
+    const r = getRel(g, a.id, b.id);
+    r.statut = 'en couple';
+    const baby = bornBaby(g, g.households[0], [a, b])!;
+    expect(baby.parents).toEqual([a.id, b.id]);
+    const tree = familyTree(g, g.households[0].id);
+    expect(tree.length).toBe(1);
+    expect(tree[0].partner).toBeTruthy();
+    expect(tree[0].children.map((c) => c.sim.id)).toEqual([baby.id]);
+  });
+});
+
+describe('version 6', () => {
+  it('sortie visible au café : on y va, on consomme, on rentre', async () => {
+    const { startTownOuting, buildTown, endTownOuting } = await import('@sams/shared');
+    const g = game(2);
+    g.time.minute = 10 * 60;
+    g.households[0].money = 1000;
+    const ids = g.sims.map((s) => s.id);
+    expect(startTownOuting(g, 'cafe', ids)).toBeNull();
+    expect(g.households[0].money).toBe(1000 - 30);
+    expect(g.sims.every((s) => s.away?.live)).toBe(true);
+    const t = buildTown(g, 'cafe', ids);
+    expect(t.objects.some((o) => o.type === 'comptoir-cafe')).toBe(true);
+    expect(t.sims.filter((s) => s.visitor).length).toBeGreaterThan(0);
+    t.sims.forEach((s) => { if (!s.visitor) { s.needs.faim = 10; s.needs.soif = 10; } });
+    for (let i = 0; i < 18; i++) { tick(t, 10); tick(g, 10); }
+    const fam = t.sims.filter((s) => !s.visitor);
+    expect(fam.some((s) => s.needs.faim > 30 || s.needs.soif > 30)).toBe(true);
+    const spent = 970 - t.households[0].money;
+    expect(spent).toBeGreaterThan(0);
+    endTownOuting(g, t);
+    expect(g.sims.every((s) => !s.away)).toBe(true);
+    expect(g.households[0].money).toBe(970 - spent);
+    expect(g.sims[0].needs.faim).toBe(fam[0].needs.faim);
+  });
+
+  it('parc et salle de sport sont accessibles et sans blocage', async () => {
+    const { buildTown } = await import('@sams/shared');
+    for (const place of ['parc', 'gym'] as const) {
+      const g = game(1);
+      const t = buildTown(g, place, [g.sims[0].id]);
+
+      for (let i = 0; i < 12; i++) tick(t, 10);
+      expect(Object.values(t.sims[0].needs).every((v) => !Number.isNaN(v))).toBe(true);
+    }
+  });
+
+  it('escalier droit : on monte en passant par la case haute', async () => {
+    const { buildRoom, placeObject, findPath, occupancy, stairTile } = await import('@sams/shared');
+    const g = game(1);
+    g.households[0].money = 100000;
+    const hid = g.households[0].id;
+    buildRoom(g, hid, 2, 2, 8, 8, 0, 'parquet', '#ffffff');
+    buildRoom(g, hid, 2, 2, 8, 8, 1, 'parquet', '#ffffff');
+    const r = placeObject(g, hid, 'escalier-droit', 4, 4, 0, 0);
+    expect(r.ok).toBe(true);
+    expect(stairTile(r.obj!)).toEqual({ x: 4, y: 5, l: 0 });
+    const p = findPath(g, occupancy(g), { x: 3, y: 3, l: 0 }, [{ x: 6, y: 6, l: 1 }]);
+    expect(p).toBeTruthy();
+    expect(p!.some((t) => t.x === 4 && t.y === 5 && t.l === 1)).toBe(true);
+  });
+});

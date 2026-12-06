@@ -3,6 +3,7 @@ import {
   buildRoom, wallLine, setWall, floorRect, placeObject, moveObject, sellObject, recolorObject, canPlaceAt, serialize,
   CATALOG, CATALOG_BY_ID, CATEGORY_LABELS, FLOORS, WALL_COLORS, WALL_PRICES, WALL_LABELS, tierForEarned, TIERS, objTiles, objSize,
   inLot, floorAllowed, householdLevel, markDirty, CAREERS_BY_ID, WALL_STYLES, type WallStyle, type ObjCategory, type WallKind, type PlacedObject, type GameState,
+  isStair,
 } from '@sams/shared';
 import { h, toast, vibrate } from '../ui/dom';
 import { sound } from '../audio';
@@ -498,7 +499,7 @@ export class BuildTools implements InputHandler {
     if (this.result(r)) {
       const s = this.game.world.tileToScreen(p.x + 0.5, p.y + 0.5);
       if (r.cost) this.showCost(r.cost, s.x, s.y);
-      if (p.moveId || p.type === 'escalier' || CATALOG_BY_ID[p.type].cat === 'garage' || CATALOG_BY_ID[p.type].price > this.game.household.money) {
+      if (p.moveId || isStair(p.type) || CATALOG_BY_ID[p.type].cat === 'garage' || CATALOG_BY_ID[p.type].price > this.game.household.money) {
         this.placing = null;
         this.catalogMin = false;
       }
