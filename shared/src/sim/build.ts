@@ -7,7 +7,9 @@ import { lifeEvent } from './life2';
 
 export interface BuildResult { ok: boolean; error?: string; cost?: number }
 
-const EXCAVATION = 20;
+const EXCAVATION = 120;
+/** structure porteuse des étages (par case) */
+const UPPER_STRUCTURE = 40;
 
 function hh(state: GameState, id: string): Household {
   const h = state.households.find((x) => x.id === id);
@@ -106,7 +108,7 @@ export function setFloorTile(state: GameState, hid: string, x: number, y: number
   if (def.tier > tierForEarned(h.earnedTotal)) return { ok: false, error: 'Revêtement pas encore débloqué' };
   if (cur === floorId) return { ok: true, cost: 0 };
   if (!floorAllowed(state, x, y, l)) return { ok: false, error: 'Il faut un sol ou un mur en dessous' };
-  const cost = def.price + (l < 0 && cur === null ? EXCAVATION : 0);
+  const cost = def.price + (l < 0 && cur === null ? EXCAVATION : 0) + (l > 0 && cur === null ? UPPER_STRUCTURE : 0);
   const p = pay(state, h, cost);
   if (!p.ok) return p;
   f.tiles[i] = floorId;
@@ -175,6 +177,7 @@ export function placeObject(state: GameState, hid: string, type: string, x: numb
   if (type === 'escalier') {
     if (l >= MAX_LEVEL) return { ok: false, error: 'Pas de niveau au-dessus' };
   }
+  if (def.vehicle && objTiles(fake).some((t) => t.l !== 0 || state.floors.find((f) => f.level === 0)?.tiles[t.y * state.lot.w + t.x] == null)) return { ok: false, error: 'Les véhicules se garent sur un sol : construisez un garage ou une allée (pavés, béton)' };
   if (!canPlaceAt(state, type, x, y, l, rot)) return { ok: false, error: 'Emplacement occupé' };
   const p = pay(state, h, def.price);
   if (!p.ok) return p;

@@ -131,6 +131,20 @@ describe('simulation de vie', () => {
     expect(g.households[0].simIds).toContain(v.id);
   });
 
+  it('la personnalité évolue lentement (pas d’extrême en quelques jours)', () => {
+    const g = game();
+    const s = g.sims[0];
+    s.kindness = 0;
+    for (let d = 0; d < 10; d++) {
+      s.careToday = 20 * 48;
+      s.careSamples = 48;
+      g.time.minute = 1439;
+      tick(g, 2);
+    }
+    expect(s.kindness).toBeLessThan(0);
+    expect(s.kindness).toBeGreaterThan(-40);
+  });
+
   it('la personnalité se dégrade si on délaisse un sim', () => {
     const g = game();
     const s = g.sims[0];
@@ -147,6 +161,7 @@ describe('construction et achat', () => {
   it('pièce, murs, porte, étage et escalier', () => {
     const g = game('colline-1', 1);
     const h = g.households[0].id;
+    g.households[0].money = 50000;
     const m0 = g.households[0].money;
     expect(buildRoom(g, h, 1, 1, 5, 4, 0, 'parquet', '#ffffff').ok).toBe(true);
     expect(g.households[0].money).toBeLessThan(m0);

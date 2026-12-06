@@ -41,6 +41,10 @@ export interface ObjDef {
   fixed?: boolean;
   /** récompense d'une carrière (débloquée par promotion) */
   reward?: string;
+  /** prix fixé à la main (non multiplié par le palier) */
+  fixedPrice?: boolean;
+  /** véhicule : doit être posé sur un sol (garage, allée) */
+  vehicle?: boolean;
 }
 
 const b = (x: number, y: number, w: number, d: number, z: number, h: number, c: string): Box => ({ x, y, w, d, z, h, c });
@@ -53,10 +57,10 @@ const DARK = '#2f3640';
 
 export const TIERS = [
   { tier: 0, label: 'Débutant', earned: 0 },
-  { tier: 1, label: 'Confort', earned: 800 },
-  { tier: 2, label: 'Aisé', earned: 4000 },
-  { tier: 3, label: 'Prestige', earned: 12000 },
-  { tier: 4, label: 'Luxe', earned: 35000 },
+  { tier: 1, label: 'Confort', earned: 1500 },
+  { tier: 2, label: 'Aisé', earned: 10000 },
+  { tier: 3, label: 'Prestige', earned: 50000 },
+  { tier: 4, label: 'Luxe', earned: 200000 },
 ];
 
 export const CATALOG: ObjDef[] = [
@@ -146,8 +150,13 @@ export const CATALOG: ObjDef[] = [
   { id: 'portail', name: 'Muret fleuri', cat: 'jardin', price: 50, tier: 0, w: 1, d: 1, actions: [], look: [b(0, 0.4, 1, 0.2, 0, 0.6, '#d6ccc2')], fx: ['flowers'], decor: 1, desc: 'Une jolie clôture basse.' },
 
   // ——— Garage
-  { id: 'voiture-occasion', name: 'Citadine d’occasion', cat: 'garage', price: 3500, tier: 2, w: 2, d: 3, actions: ['conduire', 'reparer'], look: [b(0.2, 0.1, 1.6, 2.8, 0.15, 0.65, '$'), b(0.35, 0.8, 1.3, 1.3, 0.8, 0.55, '#bde0fe')], fx: ['wheels', 'car'], color: '#ffb703', colors: ['#ffb703', '#e63946', '#3a86ff', '#8d99ae', WHITE], quality: 1.1, desc: 'Plus de bus bondé : les trajets fatiguent moins.' },
-  { id: 'voiture-sport', name: 'Bolide Balou GT', cat: 'garage', price: 28000, tier: 4, w: 2, d: 3, actions: ['conduire'], look: [b(0.15, 0.05, 1.7, 2.9, 0.12, 0.5, '$'), b(0.3, 1, 1.4, 1, 0.62, 0.35, '#1d3557')], fx: ['wheels', 'car'], color: '#d00000', colors: ['#d00000', '#ffba08', '#111111', WHITE, '#2a9d8f'], quality: 2, decor: 5, desc: 'Le rêve de tout Balouvillois. Les trajets deviennent un plaisir.' },
+  { id: 'voiture-occasion', name: 'Citadine d’occasion', cat: 'garage', price: 6000, fixedPrice: true, vehicle: true, tier: 1, w: 2, d: 3, actions: ['conduire', 'reparer'], look: [b(0.2, 0.1, 1.6, 2.8, 0.15, 0.65, '$'), b(0.35, 0.8, 1.3, 1.3, 0.8, 0.55, '#bde0fe')], fx: ['wheels', 'car'], color: '#ffb703', colors: ['#ffb703', '#e63946', '#3a86ff', '#8d99ae', WHITE], quality: 1.1, desc: 'Fini le bus bondé : les trajets fatiguent moins.' },
+  { id: 'voiture-electrique', name: 'Citadine électrique Zéphyr', cat: 'garage', price: 15000, fixedPrice: true, vehicle: true, tier: 2, w: 2, d: 3, actions: ['conduire'], look: [b(0.2, 0.15, 1.6, 2.7, 0.15, 0.6, '$'), b(0.3, 0.7, 1.4, 1.5, 0.75, 0.5, '#9ad1f5')], fx: ['wheels', 'car'], color: WHITE, colors: [WHITE, '#06d6a0', '#118ab2', '#2b2d42'], quality: 1.3, desc: 'Silencieuse et écolo.' },
+  { id: 'suv', name: 'SUV Balou Trek', cat: 'garage', price: 45000, fixedPrice: true, vehicle: true, tier: 3, w: 2, d: 3, actions: ['conduire', 'reparer'], look: [b(0.12, 0.08, 1.76, 2.84, 0.25, 0.85, '$'), b(0.22, 0.5, 1.56, 2, 1.1, 0.6, '#bde0fe')], fx: ['wheels', 'car'], color: '#2b2d42', colors: ['#2b2d42', '#6c757d', '#9b2226', WHITE], quality: 1.7, decor: 2, desc: 'Prêt pour toutes les aventures.' },
+  { id: 'cabriolet', name: 'Cabriolet Riviera', cat: 'garage', price: 90000, fixedPrice: true, vehicle: true, tier: 3, w: 2, d: 3, actions: ['conduire'], look: [b(0.15, 0.05, 1.7, 2.9, 0.12, 0.5, '$'), b(0.3, 1.1, 1.4, 0.1, 0.62, 0.3, '#bde0fe'), b(0.35, 1.3, 1.3, 0.8, 0.5, 0.2, '#6d4c41')], fx: ['wheels', 'car'], color: '#ef476f', colors: ['#ef476f', '#ffd166', '#118ab2', WHITE], quality: 2, decor: 3, desc: 'Cheveux au vent sur la corniche.' },
+  { id: 'voiture-sport', name: 'Bolide Balou GT', cat: 'garage', price: 180000, fixedPrice: true, vehicle: true, tier: 4, w: 2, d: 3, actions: ['conduire'], look: [b(0.15, 0.05, 1.7, 2.9, 0.12, 0.5, '$'), b(0.3, 1, 1.4, 1, 0.62, 0.35, '#1d3557')], fx: ['wheels', 'car'], color: '#d00000', colors: ['#d00000', '#ffba08', '#111111', WHITE, '#2a9d8f'], quality: 2.4, decor: 5, desc: 'Le rêve de tout Balouvillois.' },
+  { id: 'limousine', name: 'Limousine Prestige', cat: 'garage', price: 320000, fixedPrice: true, vehicle: true, tier: 4, w: 2, d: 4, actions: ['conduire'], look: [b(0.15, 0.08, 1.7, 3.84, 0.15, 0.7, '$'), b(0.25, 0.6, 1.5, 2.6, 0.85, 0.45, '#1b1b1b')], fx: ['wheels', 'car'], color: '#111111', colors: ['#111111', WHITE, '#6c757d'], quality: 2.6, decor: 6, desc: 'Avec chauffeur imaginaire.' },
+  { id: 'hypercar', name: 'Balou Hyperion', cat: 'garage', price: 650000, fixedPrice: true, vehicle: true, tier: 4, w: 2, d: 3, actions: ['conduire'], look: [b(0.12, 0.02, 1.76, 2.96, 0.1, 0.42, '$'), b(0.35, 1.05, 1.3, 0.9, 0.52, 0.28, '#0b132b'), b(0.15, 2.6, 1.7, 0.3, 0.52, 0.12, '$d')], fx: ['wheels', 'car'], color: '#ffd166', colors: ['#ffd166', '#06d6a0', '#7b2cbf', '#e5e5e5', '#111111'], quality: 3, decor: 8, desc: 'La plus belle voiture de Balouville. Point.' },
   { id: 'etagere-outils', name: 'Étagère à outils', cat: 'garage', price: 140, tier: 0, w: 1, d: 1, actions: ['reparer'], look: [b(0.05, 0.4, 0.9, 0.5, 0, 1.8, METAL)], fx: ['books'], desc: 'Tout le nécessaire du bricoleur.' },
 
   // ——— Animaux
@@ -159,6 +168,21 @@ export const CATALOG: ObjDef[] = [
 ];
 
 CATALOG.push(...EXTRA_CATALOG);
+
+/** équilibrage : plus un objet est beau (palier élevé), plus il est cher */
+export const TIER_PRICE_MULT = [1, 2.5, 6, 12, 25];
+for (const o of CATALOG) {
+  if (o.fixedPrice || o.reward || o.tier >= TIER_PRICE_MULT.length) continue;
+  o.price = Math.round((o.price * TIER_PRICE_MULT[o.tier]) / 10) * 10;
+}
+const esc = CATALOG.find((o) => o.id === 'escalier');
+if (esc) esc.price = 1500;
+const scoot = CATALOG.find((o) => o.id === 'scooter');
+if (scoot) Object.assign(scoot, { price: 2500, tier: 1, fixedPrice: true, vehicle: true });
+const fam = CATALOG.find((o) => o.id === 'voiture-familiale');
+if (fam) Object.assign(fam, { price: 25000, tier: 2, fixedPrice: true, vehicle: true });
+const velo = CATALOG.find((o) => o.id === 'velo');
+if (velo) velo.vehicle = true;
 
 export const CATALOG_BY_ID: Record<string, ObjDef> = Object.fromEntries(CATALOG.map((o) => [o.id, o]));
 
@@ -202,15 +226,17 @@ export const FLOORS: FloorDef[] = [
   { id: 'ardoise', name: 'Ardoise', price: 20, color: '#4a5560', pattern: 'tiles', tier: 1 },
   { id: 'terrazzo', name: 'Terrazzo', price: 28, color: '#e6ddd0', pattern: 'stone', tier: 2 },
 ];
+for (const f of FLOORS) f.price = f.price * 3;
+
 export const FLOORS_BY_ID: Record<string, FloorDef> = Object.fromEntries(FLOORS.map((f) => [f.id, f]));
 
 export const WALL_COLORS = ['#f2e8cf', '#2b2d42', '#e07a5f', '#81b29a', '#f9c74f', '#ffffff', '#e9c46a', '#a8dadc', '#f4a261', '#cdb4db', '#90be6d', '#bc4749', '#8d99ae', '#d6ccc2', '#b08968', '#457b9d'];
-export const WALL_PRICES = { mur: 15, porte: 80, fenetre: 70, garage: 450, arche: 30, baie: 160, muret: 10 } as const;
+export const WALL_PRICES = { mur: 35, porte: 250, fenetre: 220, garage: 1500, arche: 80, baie: 600, muret: 25 } as const;
 export const WALL_LABELS = { mur: 'Mur', porte: 'Porte', fenetre: 'Fenêtre', garage: 'Porte de garage', arche: 'Arche', baie: 'Baie vitrée', muret: 'Muret' } as const;
 export const WALL_STYLES = [
   { id: 'lisse', label: 'Enduit', price: 0 },
-  { id: 'brique', label: 'Brique', price: 8 },
-  { id: 'pierre', label: 'Pierre', price: 12 },
-  { id: 'bois', label: 'Bardage bois', price: 10 },
-  { id: 'carrelage', label: 'Faïence', price: 10 },
+  { id: 'brique', label: 'Brique', price: 25 },
+  { id: 'pierre', label: 'Pierre', price: 40 },
+  { id: 'bois', label: 'Bardage bois', price: 30 },
+  { id: 'carrelage', label: 'Faïence', price: 30 },
 ] as const;

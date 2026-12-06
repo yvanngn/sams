@@ -38,7 +38,7 @@ afterAll(async () => {
 const game = () => serialize(newGame('lilas-3', [{ name: 'Api', members: [randomDraft('Api')] }]));
 
 async function register(pseudo: string, pin = '1234') {
-  const r = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { pseudo, pin } });
+  const r = await app.inject({ method: 'POST', url: '/api/auth/register', payload: { pseudo, pin }, remoteAddress: `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
   return { status: r.statusCode, body: r.json() as { token: string; error?: string } };
 }
 const auth = (t: string) => ({ authorization: `Bearer ${t}` });
@@ -131,5 +131,41 @@ describe('sous-chemin /sams', () => {
     expect(r.json()).toEqual({ ok: true });
     expect((await built.app.inject({ url: '/api/health' })).statusCode).toBe(200);
     await built.app.close();
+  });
+});
+
+describe('sécurité', () => {
+  it('blocage persistant après 8 PIN erronés sur un profil existant', async () => {
+    await register('Ines', '1357');
+    for (let i = 0; i < 8; i++) await app.inject({ method: 'POST', url: '/api/auth/login', payload: { pseudo: 'Ines', pin: '0000' }, remoteAddress: `10.1.0.${i}` });
+    const r = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { pseudo: 'Ines', pin: '1357' }, remoteAddress: '10.1.1.1' });
+    expect(r.statusCode).toBe(429);
+    expect(r.json().error).toMatch(/bloqué/);
+  });
+
+  it('une sauvegarde piégée est nettoyée (couleurs, styles, textes)', async () => {
+    const { body } = await register('Jules');
+    const st = game();
+    const evil = '"/><script>alert(1)</script>';
+    st.sims[0].appearance.hairColor = evil;
+    st.sims[0].appearance.hairStyle = evil;
+    st.sims[0].firstName = `<img src=x onerror=alert(1)>`;
+    st.households[0].name = '<b>pirate</b>';
+    st.objects[0].color = 'red;background:url(x)';
+    const c = await app.inject({ method: 'POST', url: '/api/saves', headers: auth(body.token), payload: { state: st } });
+    expect(c.statusCode).toBe(201);
+    const got = (await app.inject({ url: `/api/saves/${c.json().id}`, headers: auth(body.token) })).json().state;
+    const txt = JSON.stringify(got);
+    expect(txt).not.toContain('<script');
+    expect(txt).not.toContain('<img');
+    expect(got.sims[0].appearance.hairColor).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(got.sims[0].appearance.hairStyle).toBe('court');
+    expect(got.objects[0].color).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it('en-têtes de sécurité (CSP, anti-iframe)', async () => {
+    const r = await app.inject({ url: '/api/health' });
+    expect(r.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
   });
 });

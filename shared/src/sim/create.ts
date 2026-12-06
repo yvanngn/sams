@@ -1,7 +1,7 @@
 import type { GameState, Sim, Household, Appearance, Tastes, Gender, Neighbor, PlacedObject, Floor } from '../types';
 import { SKIN_TONES, HAIR_COLORS, EYE_COLORS, CLOTH_COLORS, HAIR_STYLES, TOPS, BOTTOMS, ACCESSORIES, TASTE_OPTIONS, FIRST_NAMES, LAST_NAMES, stageForAge } from '../data/appearance';
 import { LOTS_BY_ID, STARTING_FUNDS, APARTMENT_FUNDS, type LotDef } from '../data/world';
-import { CATALOG_BY_ID } from '../data/catalog';
+import { CATALOG_BY_ID, FLOORS_BY_ID, WALL_PRICES } from '../data/catalog';
 import { SKILLS } from '../data/world';
 import { TRAITS, TRAITS_BY_ID } from '../data/traits';
 import { refreshWishes } from './life2';
@@ -400,4 +400,60 @@ export function householdLevel(state: GameState, h: Household): number {
 
 export function occupiedKeysForTest(state: GameState) {
   return [...buildOccupancy(state).block.keys()];
+}
+
+// ——— Déménagement : vendre la maison et repartir sur un autre terrain
+
+/** valeur de revente de la maison (terrain + construction + objets) */
+export function houseValue(state: GameState, hid: string) {
+  const lot = LOTS_BY_ID[state.lotId];
+  let build = 0;
+  for (const f of state.floors) {
+    for (const t of f.tiles) if (t) build += (FLOORS_BY_ID[t]?.price ?? 0) * 0.5;
+    for (const w of Object.values(f.walls)) build += (WALL_PRICES[w.kind] ?? 0) * 0.5;
+  }
+  const objects = state.objects.filter((o) => o.householdId === hid && !CATALOG_BY_ID[o.type]?.fixed).reduce((a, o) => a + (CATALOG_BY_ID[o.type]?.price ?? 0) * 0.6, 0);
+  return { lot: lot?.kind === 'maison' ? lot.price : 0, build: Math.round(build), objects: Math.round(objects), total: Math.round((lot?.kind === 'maison' ? lot.price : 0) + build + objects) };
+}
+
+/** nouvelle partie sur un autre terrain, avec la même famille (meubles vendus) */
+export function relocate(state: GameState, lotId: string): GameState {
+  const lot = LOTS_BY_ID[lotId];
+  if (!lot || lot.kind !== 'maison') throw new Error('On ne peut déménager que dans une maison');
+  if (lotId === state.lotId) throw new Error('Vous habitez déjà ici');
+  if (state.households.length !== 1) throw new Error('Le déménagement se fait depuis une maison individuelle');
+  const h = state.households[0];
+  const value = houseValue(state, h.id).total;
+  const money = h.money + value - lot.price;
+  if (money < 0) throw new Error(`Il manque ${Math.round(-money).toLocaleString('fr-FR')} § pour ce terrain`);
+  const ns = emptyState(lot);
+  getFloor(ns, 0);
+  addObject(ns, 'boite-lettres', 1, lot.h - 2, 0, 0);
+  Object.assign(ns, {
+    time: { ...state.time, minute: Math.max(state.time.minute, 8 * 60) },
+    relationships: state.relationships,
+    neighbors: state.neighbors,
+    mail: state.mail,
+    log: state.log,
+    seq: state.seq + 1000,
+    stats: state.stats,
+    settings: state.settings,
+    env: state.env,
+  });
+  const nh = { ...h, money, pets: h.pets.map((p) => ({ ...p, path: [], pos: { x: 2.5, y: lot.h - 3.5, l: 0 } })), zone: undefined };
+  ns.households = [nh];
+  ns.activeHousehold = nh.id;
+  const cx = Math.floor(lot.w / 2) - 1;
+  const cy = Math.floor(lot.h / 2) - 2;
+  for (const t of CAMP_KIT) placeNear(ns, t, cx, cy, 0, nh.id);
+  ns.sims = state.sims.filter((s) => !s.visitor && s.householdId === h.id).map((s, i) => ({
+    ...s,
+    pos: { x: cx + (i % 3) + 0.5, y: cy + 3 + Math.floor(i / 3) + 0.5, l: 0 },
+    path: [], queue: [], away: undefined, react: undefined, avoid: undefined, work: undefined,
+  }));
+  for (let i = 2; i < ns.sims.length; i++) placeNear(ns, 'sac-couchage', cx, cy, 0, nh.id);
+  ns.selectedSim = ns.sims[0]?.id;
+  ns.mail.push({ id: uid(ns, 'm'), day: ns.time.day, from: 'Agence Balou-Immo', subject: `Bienvenue au ${lot.name} !`, body: `Votre ancienne maison a été vendue ${value.toLocaleString('fr-FR')} § (terrain, construction et meubles). Après l’achat du nouveau terrain (${lot.price.toLocaleString('fr-FR')} §), il vous reste ${Math.round(money).toLocaleString('fr-FR')} §. Bon emménagement !`, read: false, householdId: nh.id });
+  log(ns, `🚚 La famille ${nh.name} emménage au ${lot.name} !`, 'info', false);
+  return ns;
 }

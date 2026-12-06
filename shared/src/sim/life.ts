@@ -10,7 +10,7 @@ import { householdLevel } from './create';
 import { TRAIT_PREFS, TRAITS_BY_ID } from '../data/traits';
 import {
   updateBaby, babyCare, bornBaby, refreshWishes, lifeEvent, newDayV34, hourV34, schoolDay, returnFromOuting, objActionOk,
-  gardenAction, perkDecay, weatherDecay, rewardFor,
+  gardenAction, perkDecay, weatherDecay, rewardFor, workTick, workDayResult,
 } from './life2';
 
 export type Target =
@@ -265,6 +265,7 @@ function step(state: GameState, m: number, occ: Occupancy) {
   for (const sim of [...state.sims]) {
     if (sim.away) {
       if (absMinute(state) >= sim.away.until) returnHome(state, sim);
+      else workTick(state, sim);
       continue;
     }
     updateSim(state, sim, m, occ);
@@ -362,8 +363,10 @@ function returnHome(state: GameState, sim: Sim) {
     n.distraction -= c.hours * 4.5 * factor;
     n.social = Math.min(100, n.social + 15);
     clampNeeds(sim);
+    const day = workDayResult(state, sim);
+    if (day.mood) addMoodlet(state, sim, 'journee', day.mood > 0 ? 'Bonne journée de travail' : 'Journée difficile', clamp(day.mood, -15, 15), 360);
     const mood = simMood(state, sim);
-    const pay = Math.round(lvl.salary * (0.85 + 0.3 * (mood / 100)));
+    const pay = Math.round(lvl.salary * (0.85 + 0.3 * (mood / 100)) * day.bonus + day.money);
     earn(state, h, pay);
     sim.job.daysWorked += 1;
     sim.job.lastPaidDay = state.time.day;
@@ -372,6 +375,7 @@ function returnHome(state: GameState, sim: Sim) {
     let delta = (mood - 45) / 3 + (skill >= lvl.skill + 1 ? 6 : 2);
     if (sim.kindness < -50) delta -= 3;
     if (sim.traits?.includes('ambitieux')) delta += 3;
+    delta += day.perf;
     sim.job.performance = clamp(sim.job.performance + delta, 0, 100);
     log(state, `${sim.firstName} rentre du travail : +${pay} §`, 'argent');
     if (car >= 2) addMoodlet(state, sim, 'bolide', 'Trajet en bolide !', 12, 240);
@@ -451,7 +455,9 @@ function onNewDay(state: GameState) {
     // factures hebdomadaires
     if (day % 7 === 0) {
       const value = state.objects.filter((o) => o.householdId === h.id).reduce((a, o) => a + (CATALOG_BY_ID[o.type]?.price ?? 0), 0);
-      const bill = Math.round(25 + value * 0.012);
+      const surface = state.floors.reduce((a, f) => a + f.tiles.filter(Boolean).length, 0);
+      // eau, électricité, taxe foncière (surface) et assurance (valeur des biens, plafonnée)
+      const bill = Math.round(40 + surface * 3 + Math.min(4000, value * 0.004));
       h.money -= bill;
       sendMail(state, h.id, 'Trésor public', 'Factures de la semaine', `Eau, électricité et taxes : ${bill} § ont été prélevés.${h.money < 0 ? '\nAttention : votre compte est à découvert !' : ''}`);
       log(state, `Factures payées : −${bill} §`, 'argent');
@@ -468,10 +474,12 @@ function onNewDay(state: GameState) {
     if (sim.careSamples > 0) {
       const avg = sim.careToday / sim.careSamples;
       const before = sim.kindness;
-      if (avg >= 65) sim.kindness = clamp(sim.kindness + 5, -100, 100);
-      else if (avg >= 50) sim.kindness = clamp(sim.kindness + 1, -100, 100);
-      else if (avg < 35) sim.kindness = clamp(sim.kindness - 7, -100, 100);
-      else sim.kindness = clamp(sim.kindness - 2, -100, 100);
+      // évolution lente, avec inertie près des extrêmes
+      let d = avg >= 65 ? 2 : avg >= 50 ? 0.5 : avg < 35 ? -3 : -1;
+      if ((d > 0 && sim.kindness > 60) || (d < 0 && sim.kindness < -60)) d /= 2;
+      // un caractère revient doucement vers l'équilibre quand tout va « moyennement »
+      if (avg >= 45 && avg < 60 && Math.abs(sim.kindness) > 30) d -= Math.sign(sim.kindness) * 0.5;
+      sim.kindness = clamp(sim.kindness + d, -100, 100);
       if (before > -40 && sim.kindness <= -40) log(state, `${sim.firstName} devient irritable… occupez-vous mieux de lui/elle !`, 'alerte');
       if (before < 40 && sim.kindness >= 40) log(state, `${sim.firstName} est d'une gentillesse rayonnante.`, 'social');
     }
@@ -905,8 +913,8 @@ function socialOutcome(state: GameState, sim: Sim, other: Sim, def: ActionDef): 
     r.amitie = clamp(r.amitie + so.amitie, -100, 100);
     r.amour = clamp(r.amour + (so.amour ?? 0), 0, 100);
     if (r.amour < 20) r.together = false;
-    sim.kindness = clamp(sim.kindness - 2, -100, 100);
-    other.kindness = clamp(other.kindness - 2, -100, 100);
+    sim.kindness = clamp(sim.kindness - 1, -100, 100);
+    other.kindness = clamp(other.kindness - 1, -100, 100);
     addMoodlet(state, other, 'agresse', def.id === 'se-battre' ? 'S’est fait frapper !' : 'Insulté(e)', def.id === 'se-battre' ? -20 : -10, 240);
     if (def.id === 'se-battre') {
       lifeEvent(state, sim, { kind: 'bagarre' });

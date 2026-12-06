@@ -132,3 +132,47 @@ describe('version 4', () => {
     expect(Object.keys(CATALOG_BY_ID).length).toBeGreaterThanOrEqual(140);
   });
 });
+
+describe('mode Activité', () => {
+  it('des décisions apparaissent au travail et le salaire est un peu plus élevé', async () => {
+    const { WORK_EVENTS: _w, resolveWorkEvent } = await import('@sams/shared');
+    const run = (mode: 'libre' | 'activite') => {
+      const g = game(1);
+      settings(g).mode = mode;
+      const s = g.sims[0];
+      takeJob(g, s.id, 'info');
+      const orig = Math.random;
+      Math.random = () => 0.2;
+      let events = 0;
+      const m0 = g.households[0].money;
+      while (g.time.minute < 18 * 60) {
+        tick(g, 5);
+        if (s.work?.event) {
+          events++;
+          resolveWorkEvent(g, s.id, 0);
+        }
+      }
+      Math.random = orig;
+      return { events, gain: g.households[0].money - m0, perf: s.job!.performance };
+    };
+    const libre = run('libre');
+    const act = run('activite');
+    expect(libre.events).toBe(0);
+    expect(act.events).toBeGreaterThanOrEqual(2);
+    expect(act.gain).toBeGreaterThan(libre.gain);
+  });
+});
+
+describe('déménagement', () => {
+  it('vend la maison et garde la famille', async () => {
+    const { relocate, houseValue } = await import('@sams/shared');
+    const g = game(1);
+    g.households[0].money = 100000;
+    const v = houseValue(g, g.households[0].id).total;
+    const ns = relocate(g, 'falaise');
+    expect(ns.lotId).toBe('falaise');
+    expect(ns.sims.length).toBe(g.sims.length);
+    expect(ns.households[0].money).toBe(Math.round(100000 + v - 60000) === ns.households[0].money ? ns.households[0].money : -1);
+    expect(() => relocate({ ...g, households: [{ ...g.households[0], money: 0 }] }, 'domaine')).toThrow();
+  });
+});

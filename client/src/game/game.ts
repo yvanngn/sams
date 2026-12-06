@@ -1,7 +1,7 @@
 // Contrôleur principal du jeu : boucle, modes (vie / construction / achat), sauvegarde.
 import {
   tick, serialize, migrate, availableActions, queueAction, goTo, objTiles, CATALOG_BY_ID, simById, householdOf,
-  findFloor, inLot, actionLabel, type GameState, type Sim, type GameEvent, PRODUCTS_BY_ID,
+  findFloor, inLot, actionLabel, settings, type GameState, type Sim, type GameEvent, PRODUCTS_BY_ID,
 } from '@sams/shared';
 import { World } from './render';
 import { attachInput, type InputHandler } from './input';
@@ -121,7 +121,12 @@ export class Game {
           ['🛋️', 'Mode Achat', 'pour la meubler. Le catalogue s’agrandit avec vos gains !'],
         ].map(([e, t, d]) => h('div', { class: 'item' }, h('div', { class: 'emo' }, e), h('div', { class: 'txt' }, h('b', {}, t), h('small', {}, d)))),
       ),
-      h('div', { style: 'height:12px' }),
+      h('div', { class: 'sectitle' }, 'Comment voulez-vous jouer ?'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn light grow', onclick: () => { this.setGameMode('libre'); s.close(); } }, '🌿 Libre'),
+        h('button', { class: 'btn light grow', onclick: () => { this.setGameMode('activite'); s.close(); } }, '💼 Activité'),
+      ),
+      h('p', { class: 'muted', style: 'font-size:13px' }, 'Libre : le travail se fait tout seul. Activité : vous gérez les décisions au travail (+10 % de salaire). Modifiable à tout moment dans ☰ → Réglages.'),
       h('button', { class: 'btn block sun', onclick: () => s.close() }, 'C’est parti !'),
     );
   }
@@ -279,6 +284,11 @@ export class Game {
     if (m !== 'vie') this.ultra = false;
     this.hud.refresh();
     this.save();
+  }
+
+  setGameMode(m: 'libre' | 'activite') {
+    (settings(this.state) as { mode?: string }).mode = m;
+    toast(m === 'activite' ? '💼 Mode Activité' : '🌿 Mode Libre');
   }
 
   setSpeed(i: number) {

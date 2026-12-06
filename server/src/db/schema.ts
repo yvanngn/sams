@@ -9,6 +9,8 @@ export const profiles = pgTable(
     pinHash: text('pin_hash').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    failedAttempts: integer('failed_attempts').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
   },
   (t) => [uniqueIndex('profiles_pseudo_lower_idx').on(sql`lower(${t.pseudo})`)],
 );

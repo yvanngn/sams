@@ -653,3 +653,107 @@ export function rewardFor(careerId: string) {
 export function objUnderSim(state: GameState, sim: Sim) {
   return state.objects.find((o) => o.l === sim.pos.l && objTiles(o).some((t) => t.x === Math.floor(sim.pos.x) && t.y === Math.floor(sim.pos.y)));
 }
+
+// ——————————————————————————————— Mode Activité : gérer la journée de travail
+
+export interface WorkOption { label: string; icon: string; perf: number; money?: number; mood?: number; energie?: number; skill?: number; check?: 'carriere' | 'charisme' | 'bricolage' }
+export interface WorkEventDef { id: string; title: string; text: string; options: WorkOption[] }
+
+export const WORK_EVENTS: WorkEventDef[] = [
+  { id: 'reunion', title: 'Réunion surprise', text: 'Le chef réunit l’équipe sans prévenir. Que fait {nom} ?', options: [
+    { label: 'Prendre la parole', icon: '🎤', perf: 7, mood: 3, check: 'charisme' },
+    { label: 'Prendre des notes', icon: '📝', perf: 2 },
+    { label: 'Somnoler discrètement', icon: '😴', perf: -4, energie: 8 },
+  ] },
+  { id: 'collegue', title: 'Un collègue débordé', text: 'Un collègue croule sous le travail et demande de l’aide.', options: [
+    { label: 'L’aider', icon: '🤝', perf: 3, mood: 5, energie: -8 },
+    { label: 'Faire semblant de ne pas voir', icon: '🙈', perf: 0, mood: -2 },
+  ] },
+  { id: 'urgent', title: 'Dossier urgent', text: 'Un dossier doit partir ce soir. Heures supplémentaires ?', options: [
+    { label: 'Faire des heures sup', icon: '⏰', perf: 4, money: 60, energie: -12 },
+    { label: 'Déléguer habilement', icon: '🧠', perf: 4, check: 'charisme' },
+    { label: 'Refuser poliment', icon: '🙅', perf: -3, mood: 2 },
+  ] },
+  { id: 'idee', title: 'Une idée géniale', text: '{nom} a une idée qui pourrait tout changer…', options: [
+    { label: 'La présenter au chef', icon: '💡', perf: 9, money: 80, check: 'carriere' },
+    { label: 'La garder pour plus tard', icon: '🤫', perf: 1 },
+  ] },
+  { id: 'client', title: 'Un client mécontent', text: 'Un client furieux exige des explications.', options: [
+    { label: 'Le calmer avec le sourire', icon: '😊', perf: 6, check: 'charisme' },
+    { label: 'Appeler le responsable', icon: '📞', perf: -1 },
+    { label: 'S’énerver aussi', icon: '😤', perf: -6, mood: -4 },
+  ] },
+  { id: 'cafe', title: 'Pause café', text: 'Les collègues discutent autour de la machine à café.', options: [
+    { label: 'Papoter un moment', icon: '☕', perf: -1, mood: 4, energie: 5 },
+    { label: 'Retourner travailler', icon: '💪', perf: 2 },
+  ] },
+  { id: 'formation', title: 'Formation interne', text: 'Une formation est proposée cet après-midi.', options: [
+    { label: 'S’inscrire', icon: '🎓', perf: 1, skill: 0.4 },
+    { label: 'Décliner', icon: '🚶', perf: 0 },
+  ] },
+  { id: 'panne', title: 'Panne de matériel', text: 'L’outil principal de {nom} tombe en panne.', options: [
+    { label: 'Réparer soi-même', icon: '🔧', perf: 5, check: 'bricolage' },
+    { label: 'Attendre le technicien', icon: '⌛', perf: -2, energie: 4 },
+  ] },
+  { id: 'chef', title: 'Le chef observe', text: 'Le chef passe dans les couloirs et regarde {nom} travailler.', options: [
+    { label: 'Redoubler d’efforts', icon: '🔥', perf: 5, energie: -10 },
+    { label: 'Rester naturel', icon: '😌', perf: 2 },
+  ] },
+  { id: 'prime', title: 'Prime d’équipe', text: 'L’équipe reçoit une petite prime à se partager.', options: [
+    { label: 'Proposer un repas d’équipe', icon: '🍕', perf: 3, mood: 6 },
+    { label: 'Garder sa part', icon: '💶', perf: 0, money: 50 },
+  ] },
+];
+
+export function gameMode(state: GameState): 'libre' | 'activite' {
+  return (settings(state) as { mode?: 'libre' | 'activite' }).mode ?? 'libre';
+}
+
+/** pendant le travail (mode Activité) : une décision toutes les 2 heures environ */
+export function workTick(state: GameState, sim: Sim) {
+  if (gameMode(state) !== 'activite' || sim.away?.reason !== 'travail' || !sim.job) return;
+  const now = absMinute(state);
+  const w = (sim.work ??= { perf: 0, money: 0, mood: 0, next: now + 60 });
+  if (w.event || now < w.next || sim.away.until - now < 45) return;
+  const def = pick(WORK_EVENTS.filter((e) => e.id !== w.lastId));
+  w.event = def.id;
+  w.lastId = def.id;
+  w.expires = now + 90;
+  log(state, `💼 ${sim.firstName} : ${def.title} — une décision vous attend !`, 'travail');
+  emit(state, { type: 'sound', id: 'phone' });
+}
+
+/** décision du joueur ; renvoie le texte du résultat */
+export function resolveWorkEvent(state: GameState, simId: string, idx: number): string {
+  const sim = state.sims.find((s) => s.id === simId);
+  const w = sim?.work;
+  if (!sim || !w?.event || !sim.job) return 'Plus rien à décider.';
+  const def = WORK_EVENTS.find((e) => e.id === w.event);
+  const o = def?.options[idx];
+  if (!def || !o) return 'Choix invalide.';
+  const c = CAREERS_BY_ID[sim.job.careerId];
+  let ok = true;
+  if (o.check) {
+    const lvl = o.check === 'carriere' ? sim.skills[c.skill] : sim.skills[o.check];
+    ok = Math.random() < 0.35 + lvl * 0.07;
+  }
+  const k = ok ? 1 : -0.6;
+  w.perf += o.perf * k;
+  w.money += ok ? o.money ?? 0 : 0;
+  w.mood += (o.mood ?? 0) * (ok ? 1 : 0) + (ok ? 0 : -3);
+  if (o.energie) sim.needs.energie = clamp(sim.needs.energie + o.energie, 0, 100);
+  if (o.skill) sim.skills[c.skill] = Math.min(10, sim.skills[c.skill] + o.skill);
+  w.event = undefined;
+  w.next = absMinute(state) + 100 + Math.floor(Math.random() * 60);
+  emit(state, { type: 'sound', id: ok ? 'levelup' : 'sad' });
+  return ok ? `${o.icon} Réussi ! ${o.perf > 0 ? `Performance +${o.perf}` : ''}${o.money ? `, +${o.money} §` : ''}` : `${o.icon} Raté… le chef n’est pas convaincu.`;
+}
+
+/** au retour du travail : applique le bilan de la journée (mode Activité) */
+export function workDayResult(state: GameState, sim: Sim): { perf: number; money: number; mood: number; bonus: number } {
+  const w = sim.work;
+  sim.work = undefined;
+  if (gameMode(state) !== 'activite') return { perf: 0, money: 0, mood: 0, bonus: 1 };
+  const missed = w?.event ? -2 : 0;
+  return { perf: (w?.perf ?? 0) + missed, money: w?.money ?? 0, mood: w?.mood ?? 0, bonus: 1.1 };
+}

@@ -89,6 +89,8 @@ export const LOTS: LotDef[] = [
   { id: 'centre-20', name: '20, avenue Balou', quartier: 'Centre-ville', kind: 'maison', w: 14, h: 14, price: 2400, mx: 62, my: 30, desc: 'Proche des commerces.' },
   { id: 'jardins-5', name: '5, allée des Jardins', quartier: 'Les Jardins', kind: 'maison', w: 16, h: 12, price: 2000, mx: 82, my: 22, desc: 'Lotissement familial et tranquille.' },
   { id: 'jardins-8', name: '8, allée des Jardins', quartier: 'Les Jardins', kind: 'maison', w: 12, h: 14, price: 1700, mx: 90, my: 40, desc: 'Jardin profond, potager possible.' },
+  { id: 'falaise', name: 'Villa de la Falaise', quartier: 'La Colline', kind: 'maison', w: 24, h: 20, price: 60000, mx: 7, my: 88, desc: 'Terrain de prestige face à la mer. Pour une villa de rêve.' },
+  { id: 'domaine', name: 'Domaine des Balous', quartier: 'Les Jardins', kind: 'maison', w: 28, h: 24, price: 180000, mx: 93, my: 7, desc: 'Le plus grand terrain de Balouville : manoir, piscine, garage pour toute une collection.' },
   { id: 'immeuble-gare', name: 'Résidence de la Gare', quartier: 'Centre-ville', kind: 'immeuble', w: 18, h: 14, price: 0, mx: 44, my: 62, apartments: 4, desc: 'Immeuble de 4 appartements : gérez plusieurs familles.' },
   { id: 'immeuble-parc', name: 'Résidence du Parc', quartier: 'Les Lilas', kind: 'immeuble', w: 20, h: 16, price: 0, mx: 8, my: 44, apartments: 6, desc: 'Grand immeuble de 6 appartements sur 2 niveaux.' },
 ];

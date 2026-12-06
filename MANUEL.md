@@ -259,3 +259,12 @@ Menu → **🧱 Murs pleins / coupés** : afficher les murs en entier ou abaiss�
 - Regardez les souhaits chaque matin : c'est le moyen le plus rapide de gagner des points de bonheur.
 - Un potager et un composteur nourrissent la famille à moindre coût.
 - Pensez à la banque plutôt que de rester à découvert.
+
+## Mode Libre / Mode Activité
+Au démarrage (ou ☰ → Réglages) : **Libre** = le travail se fait seul ; **Activité** = pendant la journée de travail, un badge « ! » apparaît sur le portrait : touchez-le pour décider (réunion, client, panne…). Bons choix = performance, primes, salaire +10 %.
+
+## Déménager
+☰ → 🚚 Déménager : la maison est revendue (terrain 100 %, construction 50 %, meubles 60 %) et la famille repart sur un autre terrain avec son argent, ses animaux et ses relations. Terrains de prestige : Villa de la Falaise (60 000 §), Domaine des Balous (180 000 §).
+
+## Économie
+Les objets coûtent plus cher à chaque palier (×1 à ×25), les voitures vont de 6 000 § à 650 000 § (Balou Hyperion) et se posent au rez-de-chaussée (garage/allée). Creuser un sous-sol et bâtir un étage coûtent aussi.

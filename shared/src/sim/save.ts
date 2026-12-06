@@ -1,4 +1,5 @@
 import type { GameState } from '../types';
+import { sanitizeState } from './sanitize';
 
 /** copie sérialisable de l'état (sans les événements d'interface) */
 export function serialize(state: GameState): GameState {
@@ -39,7 +40,7 @@ export function migrate(s: GameState): GameState {
     sim.path ??= [];
   }
   delete s.pending;
-  return s;
+  return sanitizeState(s);
 }
 
 export function summarize(s: GameState) {

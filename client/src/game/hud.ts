@@ -91,7 +91,8 @@ export function createHud(game: Game): Hud {
       const mood = moodOf(game.state, s);
       const c = mood > 60 ? '#3ddc84' : mood > 35 ? '#ffd166' : '#ff5a5f';
       family.append(
-        h('button', { class: `portrait ${s.id === game.state.selectedSim ? 'on' : ''} ${s.away ? 'away' : ''}`, 'aria-label': s.firstName, onclick: () => game.select(s.id), 'data-sim': s.id },
+        h('button', { class: `portrait ${s.id === game.state.selectedSim ? 'on' : ''} ${s.away ? 'away' : ''}`, 'aria-label': s.firstName, onclick: () => { game.select(s.id); if (s.away?.reason === 'travail' && s.work) openPanel(game, 'work', { simId: s.id }); }, 'data-sim': s.id },
+          s.work?.event ? h('span', { class: 'badge-alert' }, '!') : '',
           svgEl(portraitSVG(s.appearance, s.stage, mood)),
           h('span', { class: 'moodring', style: `background:${c}` }),
           s.away ? h('span', { class: 'tag' }, s.away.reason === 'travail' ? 'Travail' : s.away.reason === 'ecole' ? 'École' : s.away.reason === 'sortie' ? 'En ville' : 'Sorti') : '',

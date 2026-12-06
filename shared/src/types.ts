@@ -112,6 +112,8 @@ export interface Sim {
   happiness?: number;
   perks?: string[];
   pension?: number;
+  /** mode Activité : journée de travail en cours */
+  work?: { perf: number; money: number; mood: number; next: number; event?: string; lastId?: string; expires?: number };
   /** cumul quotidien pour la personnalité */
   careToday: number;
   careSamples: number;
@@ -234,7 +236,7 @@ export interface GameState {
   stats: { playMinutes: number };
   /** version 4 : saison, météo et réglages de la partie */
   env?: { season: number; weather: Weather; temp: number };
-  settings?: { aging: boolean; yearDays: number; roofs?: boolean };
+  settings?: { aging: boolean; yearDays: number; roofs?: boolean; mode?: 'libre' | 'activite' };
   /** événements transitoires destinés à l'interface (non sauvegardés) */
   pending?: GameEvent[];
 }
@@ -242,7 +244,7 @@ export interface GameState {
 export type Weather = 'soleil' | 'nuageux' | 'pluie' | 'orage' | 'neige' | 'canicule';
 
 export type GameEvent =
-  | { type: 'open'; panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe' | 'outing' | 'bank' | 'rewards'; simId: string; delivery?: boolean; householdId: string }
+  | { type: 'open'; panel: 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'wardrobe' | 'outing' | 'bank' | 'rewards' | 'work'; simId: string; delivery?: boolean; householdId: string }
   | { type: 'toast'; text: string; kind?: LogEntry['kind'] }
   | { type: 'sound'; id: string; simId?: string };
 

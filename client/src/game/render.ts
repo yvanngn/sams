@@ -1,5 +1,7 @@
 // Rendu isométrique avec PixiJS v8.
 import { Application, Container, Graphics, Sprite, Texture, Text } from 'pixi.js';
+// compatible avec une politique de sécurité sans « eval »
+import 'pixi.js/unsafe-eval';
 import {
   CATALOG_BY_ID, FLOORS_BY_ID, objSize, findFloor, ACTIONS, absMinute, moodOf,
   type GameState, type Sim, type Pet, type Floor,

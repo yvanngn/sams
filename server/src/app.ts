@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import compress from '@fastify/compress';
+import helmet from '@fastify/helmet';
 import fastifyStatic from '@fastify/static';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -11,7 +12,7 @@ import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import * as schema from './db/schema.js';
-import { validateState, summarize, LOTS_BY_ID } from '@sams/shared';
+import { validateState, summarize, LOTS_BY_ID, sanitizeState } from '@sams/shared';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const SESSION_DAYS = 60;
@@ -60,6 +61,28 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
       if (base && (url === base || url.startsWith(base + '/') || url.startsWith(base + '?'))) return url.slice(base.length) || '/';
       return url;
     },
+  });
+  // en-têtes de sécurité : CSP stricte (aucun script tiers, pas d'eval), anti-iframe, etc.
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+        workerSrc: ["'self'", 'blob:'],
+        manifestSrc: ["'self'"],
+        formAction: ["'self'"],
+        upgradeInsecureRequests: null,
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    hsts: false, // géré par Nginx / certbot
   });
   await app.register(compress, { global: true, encodings: ['gzip', 'deflate'] });
   await app.register(rateLimit, { max: 600, timeWindow: '1 minute' });
@@ -116,18 +139,30 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
     if (f && f.until > Date.now()) return reply.code(429).send({ error: 'Trop d’essais. Réessayez dans quelques minutes.' });
     const rows = await db.select().from(schema.profiles).where(sql`lower(${schema.profiles.pseudo}) = lower(${pseudo})`);
     const p = rows[0];
+    // blocage persistant en base (survit aux redémarrages), durée doublée à chaque nouveau blocage
+    if (p?.lockedUntil && p.lockedUntil.getTime() > Date.now()) {
+      const min = Math.ceil((p.lockedUntil.getTime() - Date.now()) / 60000);
+      return reply.code(429).send({ error: `Profil bloqué après trop d’essais. Réessayez dans ${min} min.` });
+    }
     if (!p || !(await verifyPin(pin, p.pinHash))) {
-      const cur = failures.get(lk) ?? { n: 0, until: 0 };
-      cur.n += 1;
-      if (cur.n >= 8) {
-        cur.until = Date.now() + 10 * 60_000;
-        cur.n = 0;
+      await new Promise((r) => setTimeout(r, 250 + Math.random() * 250));
+      if (p) {
+        const n = p.failedAttempts + 1;
+        const lock = n % 8 === 0 ? new Date(Date.now() + Math.min(24 * 60, 10 * 2 ** (n / 8 - 1)) * 60000) : null;
+        await db.update(schema.profiles).set({ failedAttempts: n, ...(lock ? { lockedUntil: lock } : {}) }).where(eq(schema.profiles.id, p.id));
+      } else {
+        const cur = failures.get(lk) ?? { n: 0, until: 0 };
+        cur.n += 1;
+        if (cur.n >= 8) {
+          cur.until = Date.now() + 10 * 60_000;
+          cur.n = 0;
+        }
+        failures.set(lk, cur);
       }
-      failures.set(lk, cur);
       return reply.code(401).send({ error: 'Pseudo ou code PIN incorrect' });
     }
     failures.delete(lk);
-    await db.update(schema.profiles).set({ lastLoginAt: new Date() }).where(eq(schema.profiles.id, p.id));
+    await db.update(schema.profiles).set({ lastLoginAt: new Date(), failedAttempts: 0, lockedUntil: null }).where(eq(schema.profiles.id, p.id));
     const token = await newSession(p.id);
     return { token, pseudo: p.pseudo };
   });
@@ -161,6 +196,7 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
     const state = req.body?.state;
     if (!validateState(state)) return reply.code(400).send({ error: 'Partie invalide' });
     if (!LOTS_BY_ID[state.lotId]) return reply.code(400).send({ error: 'Terrain inconnu' });
+    sanitizeState(state);
     const count = await db.select({ n: sql<number>`count(*)::int` }).from(schema.saves).where(eq(schema.saves.profileId, u.profileId));
     if ((count[0]?.n ?? 0) >= 12) return reply.code(400).send({ error: 'Nombre maximum de parties atteint' });
     const s = summarize(state);
@@ -197,6 +233,7 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
     const rows = await db.select({ lotId: schema.saves.lotId, revision: schema.saves.revision }).from(schema.saves).where(and(eq(schema.saves.id, id), eq(schema.saves.profileId, u.profileId)));
     if (!rows[0]) return reply.code(404).send({ error: 'Partie introuvable' });
     if (rows[0].lotId !== state.lotId) return reply.code(400).send({ error: 'Terrain incohérent' });
+    sanitizeState(state);
     if (typeof req.body.revision === 'number' && req.body.revision < rows[0].revision) return reply.code(409).send({ error: 'Une version plus récente existe (autre appareil ?)', revision: rows[0].revision });
     const s = summarize(state);
     const [row] = await db

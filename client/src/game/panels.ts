@@ -4,15 +4,17 @@ import { portraitSVG, petSVG, avatarSVG } from '../ui/avatar';
 import {
   NEEDS, SKILLS, CAREERS, CAREERS_BY_ID, PRODUCTS, PRODUCTS_BY_ID, PET_SPECIES, PET_NAMES, TIERS, tierForEarned,
   moodOf, absMinute, getRel, relStatus, takeJob, quitJob, buyGroceries, adoptPet, inviteNeighbor, fmtMoney, fmtTime,
-  WEEKDAYS, TRAITS_BY_ID, FEARS, LIFE_REWARDS, PLACES, SEASONS, WEATHER_LABELS, env, settings, canGoOut, goOut, takeLoan, repayLoan, loanLimit, buyLifeReward, adoptChild, TOPS, BOTTOMS, ACCESSORIES, HAIR_STYLES, HAIR_COLORS, CLOTH_COLORS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
+  WEEKDAYS, LOTS, houseValue, relocate, serialize, WORK_EVENTS, resolveWorkEvent, gameMode, TRAITS_BY_ID, FEARS, LIFE_REWARDS, PLACES, SEASONS, WEATHER_LABELS, env, settings, canGoOut, goOut, takeLoan, repayLoan, loanLimit, buyLifeReward, adoptChild, TOPS, BOTTOMS, ACCESSORIES, HAIR_STYLES, HAIR_COLORS, CLOTH_COLORS, simById, householdOf, apartmentFree, moveInApartment, queueAction, pick, type Pet,
 } from '@sams/shared';
 import type { Game } from './game';
 import { familyEditor } from '../screens/cas';
 import { sound } from '../audio';
+import { api } from '../api';
+import { nav } from '../main';
 
 export type PanelId =
   | 'sim' | 'competences' | 'travail' | 'relations' | 'famille' | 'courrier' | 'journal'
-  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble' | 'wardrobe' | 'outing' | 'bank' | 'rewards' | 'settings';
+  | 'mail' | 'jobs' | 'store' | 'pets' | 'neighbors' | 'menu' | 'immeuble' | 'wardrobe' | 'outing' | 'bank' | 'rewards' | 'settings' | 'work' | 'move';
 
 let open: Sheet | null = null;
 
@@ -359,6 +361,79 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
     return sh;
   },
 
+  work(game, ctx) {
+    const s = simById(game.state, ctx.simId ?? game.state.selectedSim);
+    const sh = sheet(game.el, '💼 Au travail');
+    if (!s) return sh;
+    const render = (result?: string) => {
+      sh.body.innerHTML = '';
+      const c = s.job ? CAREERS_BY_ID[s.job.careerId] : undefined;
+      if (!s.job || s.away?.reason !== 'travail') {
+        sh.body.append(h('p', {}, `${s.firstName} n’est pas au travail.`));
+        return;
+      }
+      const w = s.work;
+      sh.body.append(
+        h('div', { class: 'item' }, h('div', { class: 'emo' }, c?.icon ?? '💼'), h('div', { class: 'txt' }, h('b', {}, `${s.firstName} · ${c?.levels[s.job.level].title}`), h('small', {}, `Retour à ${fmtTime(s.away.until % 1440)} · bilan du jour : performance ${w && w.perf >= 0 ? '+' : ''}${Math.round(w?.perf ?? 0)}${w?.money ? `, prime ${w.money} §` : ''}`))),
+      );
+      if (result) sh.body.append(h('p', { style: 'font-weight:800;font-size:17px' }, result));
+      const def = w?.event ? WORK_EVENTS.find((e) => e.id === w.event) : undefined;
+      if (!def) {
+        sh.body.append(h('p', { class: 'muted' }, 'Tout est calme pour le moment. Une nouvelle situation arrivera bientôt.'));
+        return;
+      }
+      sh.body.append(h('div', { class: 'sectitle' }, def.title), h('p', { style: 'font-size:16px;margin-top:0' }, def.text.replace('{nom}', s.firstName)),
+        h('div', { class: 'list' }, ...def.options.map((o, i) => h('button', { class: 'btn light block', style: 'justify-content:flex-start', onclick: () => { render(resolveWorkEvent(game.state, s.id, i)); game.hud.refresh(); } }, `${o.icon} ${o.label}${o.check ? ' 🎲' : ''}`))),
+        h('p', { class: 'muted', style: 'font-size:13px' }, '🎲 = résultat selon les compétences de votre sim.'));
+    };
+    render();
+    return sh;
+  },
+
+  move(game) {
+    const sh = sheet(game.el, '🚚 Déménager');
+    if (game.state.households.length > 1) {
+      sh.body.append(h('p', {}, 'Le déménagement se fait depuis une maison individuelle.'));
+      return sh;
+    }
+    const hh = game.household;
+    const v = houseValue(game.state, hh.id);
+    sh.body.append(
+      h('p', { style: 'margin-top:0' }, 'Votre maison est vendue (terrain, construction et meubles) et votre famille repart sur un nouveau terrain avec son argent, ses animaux, ses relations et ses objets débloqués. Elle retrouve un kit de camping le temps de reconstruire.'),
+      h('div', { class: 'kv' }, h('span', {}, 'Terrain'), h('b', {}, fmtMoney(v.lot))),
+      h('div', { class: 'kv' }, h('span', {}, 'Construction (50 %)'), h('b', {}, fmtMoney(v.build))),
+      h('div', { class: 'kv' }, h('span', {}, 'Meubles (60 %)'), h('b', {}, fmtMoney(v.objects))),
+      h('div', { class: 'kv' }, h('span', {}, 'Budget après la vente'), h('b', { style: 'color:#1f7a3f' }, fmtMoney(hh.money + v.total))),
+      h('div', { class: 'sectitle' }, 'Terrains disponibles'),
+    );
+    const list = h('div', { class: 'list' }, h('p', { class: 'muted' }, 'Chargement…'));
+    sh.body.append(list);
+    api.saves().then((saves) => {
+      list.innerHTML = '';
+      const taken = new Set(saves.map((x) => x.lotId));
+      for (const lot of LOTS.filter((l) => l.kind === 'maison' && l.id !== game.state.lotId)) {
+        const left = hh.money + v.total - lot.price;
+        const busy = taken.has(lot.id);
+        list.append(h('div', { class: 'item' }, h('div', { class: 'emo' }, lot.price >= 50000 ? '🏰' : '🏡'),
+          h('div', { class: 'txt' }, h('b', {}, lot.name), h('small', {}, `${lot.w}×${lot.h} cases · ${fmtMoney(lot.price)} · reste ${fmtMoney(left)}${busy ? ' · déjà habité' : ''}`)),
+          h('button', { class: 'btn small', disabled: busy || left < 0, onclick: async () => {
+            if (!(await confirmBox(game.el, `Vendre la maison et déménager au ${lot.name} ? Il vous restera ${fmtMoney(left)}.`, 'Déménager'))) return;
+            try {
+              const ns = relocate(game.state, lot.id);
+              const created = await api.createSave(serialize(ns));
+              await api.deleteSave(game.saveId);
+              sh.close();
+              game.dispose();
+              nav.game(created.id, ns, created.revision);
+            } catch (e) {
+              toast((e as Error).message, 'alerte');
+            }
+          } }, 'Y aller')));
+      }
+    }).catch((e) => { list.innerHTML = ''; list.append(h('p', { class: 'err' }, (e as Error).message)); });
+    return sh;
+  },
+
   settings(game) {
     const sh = sheet(game.el, '⚙️ Réglages de la partie');
     const set = settings(game.state);
@@ -369,6 +444,10 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
           h('button', { class: `chip ${set.aging ? 'on' : ''}`, onclick: () => { set.aging = true; render(); } }, 'Activé'),
           h('button', { class: `chip ${!set.aging ? 'on' : ''}`, onclick: () => { set.aging = false; render(); } }, 'Désactivé'))),
         h('div', { class: 'field' }, h('label', {}, 'Durée d’une année de sim'), h('div', { class: 'chips' }, ...[3, 5, 7, 10].map((d) => h('button', { class: `chip ${set.yearDays === d ? 'on' : ''}`, onclick: () => { set.yearDays = d; render(); } }, `${d} jours`)))),
+        h('div', { class: 'field' }, h('label', {}, 'Mode de jeu'), h('div', { class: 'chips' },
+          h('button', { class: `chip ${gameMode(game.state) === 'libre' ? 'on' : ''}`, onclick: () => { (set as { mode?: string }).mode = 'libre'; render(); } }, '🌿 Libre'),
+          h('button', { class: `chip ${gameMode(game.state) === 'activite' ? 'on' : ''}`, onclick: () => { (set as { mode?: string }).mode = 'activite'; render(); } }, '💼 Activité'))),
+        h('p', { class: 'muted', style: 'font-size:13px;margin-top:-6px' }, gameMode(game.state) === 'activite' ? 'Mode Activité : vous prenez les décisions pendant la journée de travail (réunions, clients, heures sup…). Salaire +10 % et promotions plus rapides si vous choisissez bien.' : 'Mode Libre : le travail se fait tout seul, vous profitez de la maison sans pression.'),
         h('p', { class: 'muted', style: 'font-size:13px' }, `Saison actuelle : ${SEASONS[env(game.state).season].icon} ${SEASONS[env(game.state).season].label}. Chaque saison dure 7 jours.`),
       );
     };
@@ -472,7 +551,8 @@ const PANELS: Record<Exclude<PanelId, 'mail'>, (g: Game, ctx: { simId?: string; 
         h('button', { class: 'btn block light', onclick: () => { game.world.highWalls = !game.world.highWalls; game.world.structureDirty = true; sh.close(); } }, game.world.highWalls ? '🧱 Murs coupés' : '🧱 Murs pleins'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'journal'); } }, '📜 Journal des événements'),
         game.state.lot.kind === 'immeuble' ? h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'immeuble'); } }, '🏢 Familles de la résidence') : '',
-        h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'settings'); } }, '⚙️ Réglages (âge, saisons)'),
+        h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'settings'); } }, '⚙️ Réglages (mode de jeu, âge)'),
+        game.state.lot.kind === 'maison' ? h('button', { class: 'btn block light', onclick: () => { sh.close(); openPanel(game, 'move'); } }, '🚚 Déménager') : '',
         h('button', { class: 'btn block light', onclick: () => { game.world.roofs = !game.world.roofs; game.world.structureDirty = true; sh.close(); } }, game.world.roofs ? '🏠 Masquer les toits' : '🏠 Afficher les toits'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); soundPanel(game); } }, sound.settings.muted ? '🔇 Son et musique' : '🔊 Son et musique'),
         h('button', { class: 'btn block light', onclick: () => { sh.close(); help(game); } }, '❓ Aide'),

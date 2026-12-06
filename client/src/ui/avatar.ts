@@ -1,5 +1,5 @@
 // Génération procédurale des personnages en SVG (création de sim, portraits et sprites du jeu).
-import type { Appearance, AgeStage, Gender } from '@sams/shared';
+import { sanitizeAppearance, safeColor, type Appearance, type AgeStage, type Gender } from '@sams/shared';
 
 export type Pose = 'stand' | 'walkA' | 'walkB' | 'sit' | 'sleep' | 'armsUp' | 'work' | 'talk' | 'wave' | 'sad';
 
@@ -143,7 +143,9 @@ function accessoryFront(acc: string, cx: number, cy: number, hair: string) {
 }
 
 /** SVG complet d'un sim (viewBox 0 0 100 170) */
-export function avatarSVG(a: Appearance, o: AvatarOpts = {}): string {
+export function avatarSVG(raw: Appearance, o: AvatarOpts = {}): string {
+  // défense en profondeur : rien d'inattendu n'entre dans le SVG
+  const a = sanitizeAppearance(raw);
   const pose = o.pose ?? 'stand';
   const stage = o.stage ?? 'adulte';
   const mood = o.mood ?? 70;
@@ -346,7 +348,8 @@ export function portraitSVG(a: Appearance, stage: AgeStage = 'adulte', mood = 70
 }
 
 /** animaux */
-export function petSVG(species: string, color: string): string {
+export function petSVG(species: string, rawColor: string): string {
+  const color = safeColor(rawColor, '#c68642');
   const d = shade(color, -0.25);
   const O = OUT;
   if (species === 'chat')
